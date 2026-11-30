@@ -2393,13 +2393,12 @@ had no volume. The `proj-wsj27-dev` pilot is the first real test of both.
   evicted the VM nine times. Each lived 12h45–14h09, whatever the time of day,
   and staging was down 3–8 minutes each time. An alert per eviction would fire
   twice a day and ask nothing of anyone. `SpotWorkloadUnscheduled` fires instead
-  when opted-in pods have had no node for 10 minutes; a new node took about
-  3 minutes. It
-  watches *unscheduled*, not `Pending`, because `Pending` also covers a project's
-  failing image pull. The built-in `KubePodNotReady` would catch the same thing
-  at 15 minutes, but per pod and without naming the cause. Prometheus has no
-  eviction metric. The Activity Log has one (`evictSpotVM`), and it is the place
-  to count them.
+  when opted-in pods have had no node for 10 minutes; a new node took about 3
+  minutes. It watches *unscheduled*, not `Pending`, because `Pending` also
+  covers a project's failing image pull. The built-in `KubePodNotReady` would
+  catch the same thing at 15 minutes, but per pod and without naming the cause.
+  Prometheus has no eviction metric. The Activity Log has one (`evictSpotVM`),
+  and it is the place to count them.
 - **The node-failure overcommit alerts are off.** `KubeCPUOvercommit` and
   `KubeMemoryOvercommit` check whether the pods' requests would still fit after
   losing the largest node. A one-node cluster skips them. With the spot node up,
