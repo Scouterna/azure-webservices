@@ -44,8 +44,8 @@ param vmSize string = 'Standard_D4s_v6'
 @description('Node count. MANUAL scaling — bump this and redeploy to add nodes (no autoscaler).')
 param nodeCount int = 1
 
-@description('VM size for the spot pool (dev/staging only). docs/decisions.md entry 32.')
-param spotVmSize string = 'Standard_D2s_v6'
+@description('VM size for the spot pool (dev/staging only). Needs a local disk for the ephemeral OS disk. docs/decisions.md entry 32.')
+param spotVmSize string = 'Standard_D2ads_v6'
 
 @description('Spot pool ceiling. The autoscaler only replaces evicted nodes up to this; raising it is a reviewed change.')
 param spotMaxCount int = 1
@@ -180,8 +180,9 @@ resource spotPool 'Microsoft.ContainerService/managedClusters/agentPools@2026-03
     vmSize: spotVmSize
     osType: 'Linux'
     osSKU: 'AzureLinux'
-    osDiskType: 'Managed'
-    osDiskSizeGB: osDiskSizeGB
+    // On the VM's local NVMe: no disk to pay for. No size: AKS fits it to the NVMe,
+    // as Microsoft advises for NVMe placement (a set size strands the rest).
+    osDiskType: 'Ephemeral'
     availabilityZones: zones
     scaleSetPriority: 'Spot'
     scaleSetEvictionPolicy: 'Delete'

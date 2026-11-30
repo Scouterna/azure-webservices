@@ -2311,7 +2311,8 @@ the title is the only part that reaches `main`. The workflow also runs on
 ## 32. Dev and staging may run on one spot node, and wait out an eviction
 
 **Current.** `infra/aks.bicep` has a second pool, `spot`. It is one
-`Standard_D2s_v6` spot VM in zone 1, with `scaleSetEvictionPolicy: Delete`,
+`Standard_D2ads_v6` spot VM in zone 1 with an ephemeral OS disk,
+`scaleSetEvictionPolicy: Delete`,
 `spotMaxPrice: -1`, `maxPods: 30`, and the autoscaler on with `minCount 0` /
 `maxCount 1`. The `system` pool is unchanged, and it still runs the platform, the
 shared Postgres and every production and group namespace. A workload runs on the
@@ -2323,7 +2324,7 @@ spot node only if it opts in from its own manifests, with a toleration and a
 **Why.** The single core node was 86% reserved on CPU and 81% on memory
 (2026-10-16), while actual use was about 14% of the CPU. The next regular node
 would double the compute bill. Dev and staging can be down for a while without
-anyone being hurt, and a D2s_v6 spot VM costs about a fifth of the regular price
+anyone being hurt, and a 2-vCPU spot VM costs about a fifth of the regular price
 (about $14/month against $78, Sweden Central, October 2026).
 
 **Wait, not fall back.** The affinity is *required*, so after an eviction the
@@ -2349,6 +2350,14 @@ on this cluster it would turn every new deployment into an unreviewed purchase.
   110-slot core node. At 30 slots the reserve is about 0.65 GiB, which matters
   on an 8 GB VM. Thirty slots are far more than one project's dev needs.
 - Zone 1 is the same zone as the core pool, for the reasons in entry 15.
+- **Ephemeral OS disk, so the size has a local disk.** The pool started as
+  `D2s_v6` with the shared 128 GiB managed OS disk. AKS makes that a Premium P10:
+  $21.68/month, more than the VM's $14.45. `D2ads_v6` costs $2 more and puts the
+  OS disk on its local NVMe for nothing: about $16/month against $37. That is
+  the reverse of the core node's sums in entry 24. The node keeps nothing worth
+  persisting, since eviction deletes it anyway. The size is left unset, as
+  Microsoft advises for NVMe placement. Spot discounts are a flat 82% on nearly
+  every 2-vCPU size here, so the VM size alone saves at most a few dollars.
 
 **Platform DaemonSets need the toleration too.** Alloy (logs) and the Velero node
 agent (`files-shared` backups, entry 30) carry the spot toleration. Without it

@@ -139,7 +139,16 @@ kubectl -n kube-system get configmap cluster-autoscaler-status -o yaml   # if pr
 ```
 
 Raising `spotMaxCount` or changing `spotVmSize` is a reviewed Bicep change, like
-`nodeCount`.
+`nodeCount`. The size and the OS disk type cannot change on an existing pool,
+and the spot quota (3 vCPUs) leaves no room for a second pool alongside it. So
+delete the pool first, then deploy, ideally while no staging round is on:
+
+```bash
+az aks nodepool delete -g webservices-v2 --cluster-name webservices-v2 -n spot
+az deployment group create -g webservices-v2 -f infra/main.bicep -p infra/env/webservices.bicepparam
+```
+
+Opted-in pods wait `Pending` in between and start on the new node.
 
 **Why node images stay on a channel.** An automatic node-image upgrade will
 replace the node, which is disruptive, and on 2026-08-24 it left the test
