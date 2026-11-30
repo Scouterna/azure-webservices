@@ -136,7 +136,16 @@ doing:
 kubectl get nodes -L kubernetes.azure.com/scalesetpriority
 kubectl get pods -A --field-selector=status.phase=Pending
 kubectl -n kube-system get configmap cluster-autoscaler-status -o yaml   # if present
+az monitor activity-log list -g MC_webservices-v2_webservices-v2_swedencentral --offset 2d \
+  --query "[?contains(operationName.value,'evictSpotVM')].eventTimestamp" -o tsv   # evictions
 ```
+
+Evictions are routine (about every 13 h in the first week) and raise no alert.
+`SpotWorkloadUnscheduled` fires when opted-in pods have had no node for 10
+minutes. The pod's events (`kubectl describe pod`) and the `scaleUp` section of
+the autoscaler status say why: no spot capacity in the zone, the pool at
+`spotMaxCount`, or a pod too big for a spot node. Pods keep waiting either way; moving them to the core node is a change in
+the project's own manifests.
 
 Raising `spotMaxCount` or changing `spotVmSize` is a reviewed Bicep change, like
 `nodeCount`.
