@@ -26,7 +26,7 @@ param vmSize string = 'Standard_D4s_v6'
 param nodeCount int = 1
 
 @description('Spot pool VM size (dev/staging). docs/decisions.md entry 32.')
-param spotVmSize string = 'Standard_D2s_v6'
+param spotVmSize string = 'Standard_D2ads_v6'
 
 @description('Spot pool autoscaler ceiling.')
 param spotMaxCount int = 1
