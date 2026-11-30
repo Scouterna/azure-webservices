@@ -1,0 +1,36 @@
+# The spot pool not coming back. A routine eviction is silent: the node is
+# replaced and opted-in pods are scheduled again within ~3 min. docs/decisions.md entry 32.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: spot-pool
+  namespace: monitoring
+  labels:
+    release: kps          # picked up by the kube-prometheus-stack Prometheus
+spec:
+  groups:
+    - name: spot-pool
+      interval: 1m
+      rules:
+        - alert: SpotWorkloadUnscheduled
+          # Unscheduled, not Pending: Pending also covers image pulls, which are
+          # the project's problem. DaemonSets tolerate spot too but never wait.
+          # 10m: well past the ~3 min recovery, before KubePodNotReady's 15m.
+          expr: |
+            count by (namespace) (
+              (kube_pod_status_scheduled{condition="false"} == 1)
+              * on (namespace, pod) group_left ()
+                max by (namespace, pod) (kube_pod_tolerations{key="kubernetes.azure.com/scalesetpriority"})
+              unless on (namespace, pod) kube_pod_owner{owner_kind="DaemonSet"}
+            ) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Spot workloads in {{ $labels.namespace }} have had no node for 10m"
+            description: >-
+              {{ $value }} pod(s) that opted in to the spot pool are unscheduled.
+              After an eviction the autoscaler normally has a new spot node within
+              ~3 min, so Azure may have no spot capacity, the pool may be at
+              spotMaxCount, or a pod may not fit a spot node. The pods wait; they
+              never fall back to the core node. docs/maintenance.md (spot pool).

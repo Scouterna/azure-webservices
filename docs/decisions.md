@@ -2397,9 +2397,17 @@ had no volume. The `proj-wsj27-dev` pilot is the first real test of both.
   core node. The planned fix is an admission policy that places every pod in a
   namespace marked in the project template. It is left out until the pool has
   proved itself.
-- **Evictions can make noise.** A dev env going `Pending` or a failed backup can
-  reach Slack. That is accepted while only a pilot namespace uses spot. Routing comes
-  later, if evictions turn out to be frequent.
+- **Evictions are routine and silent; only a node that does not come back
+  alerts.** In the first week with wsj27 staging (25–30 November 2026) Azure
+  evicted the VM nine times. Each lived 12h45–14h09, whatever the time of day,
+  and staging was down 3–8 minutes each time. An alert per eviction would fire
+  twice a day and ask nothing of anyone. `SpotWorkloadUnscheduled` fires instead
+  when opted-in pods have had no node for 10 minutes; a new node took about 3
+  minutes. It watches *unscheduled*, not `Pending`, because `Pending` also
+  covers a project's failing image pull. The built-in `KubePodNotReady` would
+  catch the same thing at 15 minutes, but per pod and without naming the cause.
+  Prometheus has no eviction metric. The Activity Log has one (`evictSpotVM`),
+  and it is the place to count them.
 - **The node-failure overcommit alerts are off.** `KubeCPUOvercommit` and
   `KubeMemoryOvercommit` check whether the pods' requests would still fit after
   losing the largest node. A one-node cluster skips them. With the spot node up,
