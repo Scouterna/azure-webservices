@@ -180,9 +180,10 @@ resource spotPool 'Microsoft.ContainerService/managedClusters/agentPools@2026-03
     vmSize: spotVmSize
     osType: 'Linux'
     osSKU: 'AzureLinux'
-    // On the VM's local NVMe: no disk to pay for. No size: AKS fits it to the NVMe,
-    // as Microsoft advises for NVMe placement (a set size strands the rest).
+    // On the VM's local NVMe: no disk to pay for. Unset, AKS defaults to 128 GiB,
+    // which does not fit the 110 GiB NVMe. The node uses ~24 GiB.
     osDiskType: 'Ephemeral'
+    osDiskSizeGB: 64
     availabilityZones: zones
     scaleSetPriority: 'Spot'
     scaleSetEvictionPolicy: 'Delete'
