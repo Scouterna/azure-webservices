@@ -2351,13 +2351,16 @@ on this cluster it would turn every new deployment into an unreviewed purchase.
   on an 8 GB VM. Thirty slots are far more than one project's dev needs.
 - Zone 1 is the same zone as the core pool, for the reasons in entry 15.
 - **Ephemeral OS disk, so the size has a local disk.** The pool started as
-  `D2s_v6` with the shared 128 GiB managed OS disk. AKS makes that a Premium P10:
-  $21.68/month, more than the VM's $14.45. `D2ads_v6` costs $2 more and puts the
-  OS disk on its local NVMe for nothing: about $16/month against $37. That is
-  the reverse of the core node's sums in entry 24. The node keeps nothing worth
-  persisting, since eviction deletes it anyway. The size is left unset, as
-  Microsoft advises for NVMe placement. Spot discounts are a flat 82% on nearly
-  every 2-vCPU size here, so the VM size alone saves at most a few dollars.
+  `D2s_v6` with the shared 128 GiB managed OS disk. AKS makes that a Premium
+  P10: $21.68/month, more than the VM's $14.45. `D2ads_v6` costs $2 more and
+  puts the OS disk on its local NVMe for nothing: about $16/month against $37.
+  That is the reverse of the core node's sums in entry 24. The node keeps
+  nothing worth persisting, since eviction deletes it anyway. The OS disk is set
+  to 64 GiB. Microsoft advises leaving the size unset for NVMe placement, but
+  AKS then defaults to 128 GiB, and the first deploy failed with
+  `VMCannotFitEphemeralOSDisk` because the NVMe holds 110 GiB. The node uses
+  about 24 GiB. Spot discounts are a flat 82% on nearly every 2-vCPU size here,
+  so the VM size alone saves at most a few dollars.
 
 **Platform DaemonSets need the toleration too.** Alloy (logs) and the Velero node
 agent (`files-shared` backups, entry 30) carry the spot toleration. Without it
