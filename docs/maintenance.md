@@ -2,7 +2,8 @@
 
 The cluster and its common services are pinned to specific versions (in
 `infra/aks.bicep` and each `k8s/argocd/infra-apps/*.yaml`). Pinned versions age;
-this document is how we keep them current without surprises.
+this document is how we keep them current without surprises. To run a cycle,
+follow [maintenance-checklist.md](maintenance-checklist.md).
 
 ## Principles
 
@@ -376,6 +377,9 @@ Azure Container Registry with pull-through cache. That is a design decision
 (cost, and one more durable resource), not done yet.
 
 ## Automating drift detection
+
+Until something better exists, `scripts/maintenance-inventory.sh` answers "what
+is behind?" on demand: every pin next to the newest upstream release.
 
 Consider adding **Renovate** (or Dependabot) to the repo. It watches the pinned
 chart/image versions and opens PRs when new versions are available — so "what is
