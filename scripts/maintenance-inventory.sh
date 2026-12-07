@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print every version pin the platform has, next to the newest upstream release
-# (docs/maintenance-checklist.md, step 1). Only reads: Git, upstream registries,
+# (docs/maintenance-checklist.md, step 2). Only reads: Git, upstream registries,
 # and — for the two pins that are not in Git — the cluster and Azure.
 #
 # Needs helm, yq (mikefarah v4), jq, curl and gh. kubectl and az are optional;
@@ -10,7 +10,9 @@
 # 7.x is a different product, and the Gateway API CRDs follow Traefik, not their
 # own latest. Read maintenance.md before acting on a row.
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) \
+  || { echo "Cannot find the repo root from $0." >&2; exit 1; }
+cd "$root" || exit 1
 
 row() { printf '%-26s %-34s %s\n' "$1" "$2" "$3"; }
 gh_latest() { gh release view -R "$1" --json tagName -q .tagName 2>/dev/null || echo '?'; }
@@ -70,12 +72,14 @@ else
   row argocd '? (no cluster access)' "$(gh_latest argoproj/argo-cd)"
 fi
 
-k8s=$(grep -oP "kubernetesVersion = '\K[^']+" infra/env/webservices.bicepparam)
-region=$(grep -oP "location = '\K[^']+" infra/env/webservices.bicepparam || echo swedencentral)
+# sed, not grep -P: BSD/macOS grep has no PCRE.
+param() { sed -n "s/^param $1 = '\([^']*\)'.*/\1/p" infra/env/webservices.bicepparam; }
+k8s=$(param kubernetesVersion)
+region=$(param location); region=${region:-swedencentral}
 if aks=$(az aks get-versions -l "$region" -o json 2>/dev/null); then
   # Minors in standard support; LTS-only ones need the Premium tier.
   offered=$(jq -r '[.values[] | select(.isPreview != true)
-    | select(.capabilities.supportPlan | index("KubernetesOfficial")) | .version] | join(" ")' <<<"$aks")
+    | select(.capabilities.supportPlan | index("KubernetesOfficial")) | .version] | sort_by(split(".") | map(tonumber)) | join(" ")' <<<"$aks")
   row aks-kubernetes "$k8s" "standard support in $region: $offered"
 else
   row aks-kubernetes "$k8s" '? (az not logged in)'
