@@ -70,6 +70,13 @@ singleBinary:
     size: 16Gi
     storageClass: disk-standardssd
 
+# The chart's required per-host anti-affinity deadlocks a RollingUpdate of the
+# single gateway replica on one node (surge pod never schedules). null, not {}:
+# Helm merges {} into the default.
+gateway:
+  affinity:
+    podAntiAffinity: null
+
 write:
   replicas: 0
 
