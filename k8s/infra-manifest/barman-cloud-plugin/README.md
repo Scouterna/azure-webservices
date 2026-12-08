@@ -2,7 +2,7 @@
 
 `manifest.yaml` is the **published release asset** for
 [plugin-barman-cloud](https://github.com/cloudnative-pg/plugin-barman-cloud)
-`v0.13.0`, committed here byte-for-byte and applied by the
+`v0.16.0`, committed here byte-for-byte and applied by the
 `barman-cloud-plugin` ArgoCD app.
 
 ## Why it is vendored rather than pulled from upstream
@@ -22,9 +22,9 @@ would have changed without any commit in this repo. That is the opposite of
 "pin everything, upgrade deliberately".
 
 There is no path in the upstream git tree that yields release images: the
-in-tree `manifest.yaml` at `v0.13.0` carries the testing images too, and
+in-tree `manifest.yaml` at `v0.16.0` carries the testing images too, and
 `config/default` uses `controller:latest`. Only the **release asset** is built
-with `:v0.13.0`. ArgoCD cannot fetch a release-asset URL, and a kustomize
+with `:v0.16.0`. ArgoCD cannot fetch a release-asset URL, and a kustomize
 `images:` override cannot fix the sidecar, because that one is a base64 value
 inside a `secretGenerator` literal rather than an image field.
 
@@ -32,7 +32,7 @@ So the asset is vendored. Compared resource-by-resource against what the old
 path produced, the **only substantive differences are those two image
 references**. Two further differences are mechanical consequences of them: the
 Secret carries a kustomize content-hash suffix
-(`plugin-barman-cloud-8tfddg42gf` -> `-m5m67kfh8f`), which moves because the
+(`plugin-barman-cloud-8tfddg42gf` -> `-5kkd8f288d`), which moves because the
 sidecar image inside it changed, and the Deployment's `secretKeyRef.name`
 follows. Both manifests contain the same 17 resources, and every other resource
 is byte-identical.
@@ -43,7 +43,7 @@ The claim above is reproducible — it does not have to be taken on trust:
 
 ```bash
 tmp=$(mktemp -d)
-git clone -q --depth 1 --branch v0.13.0 \
+git clone -q --depth 1 --branch v0.16.0 \
   https://github.com/cloudnative-pg/plugin-barman-cloud.git "$tmp/src"
 kubectl kustomize "$tmp/src/kubernetes" > "$tmp/old.yaml"
 
@@ -77,7 +77,7 @@ follows from them.
 
 1. Download the new release asset and replace the file:
    ```bash
-   VER=v0.14.0   # the release you intend to run
+   VER=v0.17.0   # the release you intend to run
    curl -fsSL -o k8s/infra-manifest/barman-cloud-plugin/manifest.yaml \
      "https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/$VER/manifest.yaml"
    ```
@@ -98,8 +98,8 @@ follows from them.
 
 | | |
 |---|---|
-| Source | `https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/v0.13.0/manifest.yaml` |
-| sha256 | `d2e71e7b06822448f1a421f05781846cfdb9cc621e7ef32eef5e20c5133213b0` |
+| Source | `https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/v0.16.0/manifest.yaml` |
+| sha256 | `aee614683892dd4b44ff9f7afaca55254f1c28de17abbaa0552bf2e1228f7155` |
 
 Verify at any time:
 
