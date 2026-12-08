@@ -31,7 +31,7 @@ spec:
     # This is the OSS continuation; our values carried over unchanged.
     - repoURL: https://grafana-community.github.io/helm-charts
       chart: loki
-      targetRevision: 18.5.4
+      targetRevision: 21.6.6
       helm:
         releaseName: loki
         valueFiles:
