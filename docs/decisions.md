@@ -247,9 +247,9 @@ also reads. So this records **who changed what**, and not who read what, nor who
 shelled into a pod (below). Recovering the read side means auditing Key Vault, not
 raising this category — see "What this does not give".
 
-**Shells and port-forwards are reads too.** kubectl 1.31 and later opens `exec`,
+**Shells and port-forwards are reads too.** `kubectl` 1.31 and later opens `exec`,
 `attach` and `portforward` over WebSockets. A WebSocket starts as an HTTP GET, so
-the API server audits these as `get`, and this category drops them. Older kubectl
+the API server audits these as `get`, and this category drops them. Older `kubectl`
 used SPDY over a POST, which is a `create` and was recorded; this entry used to say
 so. Checked on 2026-12-08: 30 days of `AKSAuditAdmin` held no `exec`, `attach` or
 `portforward` row at all, although port-forwards had been run that morning.
