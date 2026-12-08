@@ -21,7 +21,7 @@ spec:
   sources:
     - repoURL: https://charts.dexidp.io
       chart: dex
-      targetRevision: 0.24.1
+      targetRevision: 0.26.0
       helm:
         releaseName: dex
         valueFiles:
