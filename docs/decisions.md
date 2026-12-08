@@ -42,6 +42,7 @@ say why rather than deleting it.
 | [30](#30-files-shared-volumes-are-backed-up-by-file-copy) | `files-shared` volumes are backed up by file copy | current, amends 23 |
 | [31](#31-commit-titles-are-conventional-commits-checked-on-the-pr-title) | Commit titles are Conventional Commits, checked on the PR title | current |
 | [32](#32-dev-and-staging-may-run-on-one-spot-node-and-wait-out-an-eviction) | Dev and staging may run on one spot node, and wait out an eviction | current, first version |
+| [33](#33-prometheus-scrapes-the-control-plane-with-its-own-rotating-token-not-a-token-secret) | Prometheus scrapes the control plane with its own rotating token, not a token Secret | current |
 
 ---
 
