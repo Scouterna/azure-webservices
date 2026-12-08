@@ -74,7 +74,7 @@ Repeat for each component:
   | Component | Pin |
   |---|---|
   | Helm charts | `targetRevision` in `k8s/argocd/infra-apps/<app>.yaml` |
-  | Gateway API CRDs | `targetRevision` in `gateway-api-crds.yaml`; **same PR as Traefik** |
+  | Gateway API CRDs | `targetRevision` in `gateway-api-crds.yaml`; **its own PR, merged and verified before Traefik's** |
   | Headlamp | image tag in `k8s/infra-manifest/headlamp/deployment.yaml` |
   | Barman Cloud Plugin | replace the vendored manifest per the README beside it; it carries the `ObjectStore` CRD |
   | Telemetry store (Silo) | image digest in **both** `telemetry-store/values.yaml` and `telemetry-store-buckets/create-buckets-job.yaml` |

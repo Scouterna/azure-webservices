@@ -4,14 +4,20 @@
 #
 # Sourced straight from the upstream gateway-api repo at a pinned tag — the same
 # CRDs that ship in that release's standard-install.yaml. Bump targetRevision to
-# upgrade (see docs/maintenance.md), in step with Traefik's supported version.
+# upgrade (see docs/maintenance.md).
 #
-# PIN TO TRAEFIK'S VERSION, NOT TO LATEST. Traefik v3.7.6 (chart 41.0.2) is built
-# against sigs.k8s.io/gateway-api v1.5.1 — check its go.mod before bumping:
+# PIN TO TRAEFIK'S VERSION, NOT TO LATEST. v1.7.0 is what Traefik v3.8.0
+# (chart 43.x) is built against — check its go.mod before bumping:
 #   curl -s https://raw.githubusercontent.com/traefik/traefik/<tag>/go.mod | grep gateway-api
-# Installing CRDs newer than the controller (v1.6.x today) puts the schema ahead
-# of the code that reads it, with no benefit — Traefik cannot use fields it was
-# not compiled for.
+# Installing CRDs newer than the controller puts the schema ahead of the code
+# that reads it, with no benefit.
+#
+# Bump in its own PR, merged BEFORE the Traefik bump: sync waves do not gate
+# across Applications here, and a Traefik that watches a kind the old CRDs
+# lack (v3.8: TCPRoute v1) fails its Gateway provider until they land.
+#
+# The bundled safe-upgrades ValidatingAdmissionPolicy refuses CRDs older than
+# the installed bundle: rolling back means deleting that policy first.
 #
 # ServerSideApply is required: the CRD schemas are large enough to exceed the
 # client-side last-applied-configuration annotation limit (same reason the ArgoCD
@@ -36,7 +42,7 @@ spec:
     namespace: kube-system
   source:
     repoURL: https://github.com/kubernetes-sigs/gateway-api.git
-    targetRevision: v1.5.1
+    targetRevision: v1.7.0
     path: config/crd/standard
   syncPolicy:
     automated:

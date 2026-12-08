@@ -60,6 +60,21 @@ Not all bumps are equal. These carry a real risk of breaking changes:
   ```
   The app has `prune: false`, so the CRDs (and any Gateways/HTTPRoutes) are never
   deleted by a sync — upgrades apply in place.
+
+  **Bump the CRDs in their own PR, before Traefik's.** The sync waves (0 for the
+  CRDs, 1 for Traefik) do not make one Application wait for another, because
+  ArgoCD has no health check for Applications here. If both bumps land
+  together, the new Traefik can start first. A Traefik that watches a kind the
+  old CRDs lack loses its Gateway provider until they arrive (v3.8 watches
+  `TCPRoute` v1, which is new in Gateway API v1.7.0). The old Traefik runs fine
+  on newer CRDs as long as they still serve every version it watches. Check
+  that in the old version's `pkg/provider/kubernetes/gateway/client.go`. A
+  server-side dry run against the cluster proves the new CRDs are accepted:
+  `kubectl apply --server-side --dry-run=server --field-manager=argocd-controller --force-conflicts -f config/crd/standard/`
+  from a checkout of the new tag.
+
+  The bundled `safe-upgrades` ValidatingAdmissionPolicy refuses CRDs older
+  than the installed bundle. To roll back, delete that policy first.
 - **cert-manager** — generally smooth, but CRD upgrades must be applied (the
   chart handles this with `crds.enabled: true`).
 - **Barman Cloud Plugin** — the **only** app that does not upgrade by bumping
