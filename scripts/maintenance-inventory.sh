@@ -78,7 +78,7 @@ if argo=$(kubectl -n argocd get deploy argocd-server -o jsonpath='{.spec.templat
     | grep -E "^${minor//./\\.}\." | sort -V | tail -1)
   row argocd "$argo (live)" "${same:-?} in $minor; newest $(gh_latest argoproj/argo-cd)"
 else
-  row argocd '? (no cluster access)' "$(gh_latest argoproj/argo-cd)"
+  row argocd '? (kubectl missing or no cluster access)' "$(gh_latest argoproj/argo-cd)"
 fi
 
 # sed, not grep -P: BSD/macOS grep has no PCRE.
@@ -91,5 +91,5 @@ if aks=$(az aks get-versions -l "$region" -o json 2>/dev/null); then
     | select(.capabilities.supportPlan | index("KubernetesOfficial")) | .version] | sort_by(split(".") | map(tonumber)) | join(" ")' <<<"$aks")
   row aks-kubernetes "$k8s" "standard support in $region: $offered"
 else
-  row aks-kubernetes "$k8s" '? (az not logged in)'
+  row aks-kubernetes "$k8s" '? (az missing or not logged in)'
 fi
