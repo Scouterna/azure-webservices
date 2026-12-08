@@ -10,6 +10,15 @@
 # 7.x is a different product, and the Gateway API CRDs follow Traefik, not their
 # own latest. Read maintenance.md before acting on a row.
 set -uo pipefail
+
+# Fail fast: a missing tool otherwise drops rows or prints "?" without an error.
+missing=()
+for c in helm jq curl gh; do command -v "$c" >/dev/null || missing+=("$c"); done
+[[ $(yq --version 2>/dev/null) == *mikefarah* ]] || missing+=("yq (mikefarah v4)")
+if ((${#missing[@]})); then
+  echo "Missing: ${missing[*]}." >&2; exit 1
+fi
+
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) \
   || { echo "Cannot find the repo root from $0." >&2; exit 1; }
 cd "$root" || exit 1
