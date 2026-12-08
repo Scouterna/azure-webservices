@@ -2435,3 +2435,30 @@ had no volume. The `proj-wsj27-dev` pilot is the first real test of both.
 - **No `disk-*` PVCs on spot.** A zonal disk would follow the pod, since both
   pools are in zone 1, but a dev environment that needs block storage asks first
   (entry 18).
+
+## 33. Prometheus scrapes the control plane with its own rotating token, not a token Secret
+
+**Current.** `kube-prometheus-stack` sets
+`prometheus.serviceAccount.createTokenSecret: false` and
+`prometheus.controlPlaneScrapeClass.enabled: true`. The kubelet, API server,
+CoreDNS and etcd ServiceMonitors select that scrape class, which reads the
+Prometheus pod's projected service account token from
+`/var/run/secrets/kubernetes.io/serviceaccount/token`. The kubelet rotates that
+token, and it dies with the pod.
+
+**Why not the chart default.** From chart 90.x the control-plane ServiceMonitors
+authenticate through a Secret, and the chart creates one of type
+`kubernetes.io/service-account-token` for them. Such a token never expires. It
+grants what the Prometheus ServiceAccount has: cluster-wide read of Pods (their
+whole spec, env values included), Services, Endpoints, Nodes and Ingresses. It
+would also sit in the `monitoring` namespace, which the `weekly-full` Velero
+backup copies into durable storage. That is the credential type this repo
+otherwise refuses to create (see [onboarding.md](onboarding.md) on developer
+access). The scrape class gives the same scrapes with the credential Prometheus
+already holds.
+
+**What would change this.** The chart notes that scrapers which read these
+ServiceMonitors but do not support scrape classes, such as Grafana Alloy's
+`prometheus.operator.servicemonitors`, still need the Secret. Our Alloy collects
+logs and events only. If it ever scrapes ServiceMonitors, give it its own
+credential rather than turning the Secret back on.

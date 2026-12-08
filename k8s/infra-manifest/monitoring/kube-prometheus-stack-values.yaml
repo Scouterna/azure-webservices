@@ -18,9 +18,14 @@ grafana:
       secretName: grafana-github-oauth
       mountPath: /etc/secrets/github-oauth
       readOnly: true
-  # Point Grafana's [auth.github] client_secret at the mounted file.
+  # Point Grafana's [auth.github] client_secret at the mounted file. Grafana's
+  # own $__file{} expansion: the distroless image has no /run.sh for GF_*__FILE.
   env:
-    GF_AUTH_GITHUB_CLIENT_SECRET__FILE: /etc/secrets/github-oauth/client-secret
+    GF_AUTH_GITHUB_CLIENT_SECRET: $__file{/etc/secrets/github-oauth/client-secret}
+
+  # A Helm `test` hook; ArgoCD never runs it.
+  testFramework:
+    enabled: false
 
   ingress:
     enabled: true
@@ -51,7 +56,7 @@ grafana:
     # -> OAuth Apps): Homepage https://grafana.infra.ws.scouterna.net,
     # callback https://grafana.infra.ws.scouterna.net/login/github.
     # Put the Client ID below; the Client Secret comes from the mounted secret
-    # (GF_AUTH_GITHUB_CLIENT_SECRET__FILE above), not this file.
+    # (GF_AUTH_GITHUB_CLIENT_SECRET above), not this file.
     auth.github:
       enabled: true
       client_id: Ov23liPCdudf5ZnyQqW3
@@ -174,6 +179,13 @@ kubeProxy:
   enabled: false
 
 prometheus:
+  # Control-plane scrapes (kubelet, API server, CoreDNS) authenticate with the
+  # pod's projected, rotating token, not the chart's default non-expiring
+  # token Secret. decisions.md entry 33.
+  serviceAccount:
+    createTokenSecret: false
+  controlPlaneScrapeClass:
+    enabled: true
   prometheusSpec:
     # Local window only — long-term copies live in Thanos. NEVER set retention to
     # 0: here that means the 15d default, not "forever". docs/decisions.md entry 19.
@@ -195,6 +207,9 @@ prometheus:
       # Prometheus to 2h blocks, so 7d here is 84 block indexes. Prometheus keeps
       # its own 15d for rules. decisions.md entry 25.
       minTime: -2d
+    # Keeps the 2h blocks above. Operator v0.93+ turns local compaction back on
+    # beside the sidecar; that is a disk-load change of its own, not an upgrade.
+    disableCompaction: true
     # Page cache is charged to this limit. RSS is ~520 MB, so 600Mi left ~70 MB
     # to cache blocks, and one 12h dashboard query re-read ~800 MB of a ~400 MB
     # window. Request covers RSS + a cached 12h window. decisions.md entry 11.
