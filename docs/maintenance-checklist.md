@@ -93,7 +93,9 @@ Repeat for each component:
       `chore(cert-manager): bump chart to v1.21.3 (#N)`. In the body, say what the
       rendered diff shows, the blast radius and how you will verify. Add
       `!` (`chore(traefik)!:`) only if projects must act.
-- [ ] After merge, check that ArgoCD is on the new revision and the pods run the
+- [ ] After merge, refresh `infra-root` if the PR changed a `targetRevision`
+      (it owns the Application spec), then the app.
+- [ ] Check that ArgoCD is on the new revision and the pods run the
       new image. Synced alone proves nothing:
       `kubectl -n <ns> get pods -o jsonpath='{..image}' | tr ' ' '\n' | sort -u`
 - [ ] Verify the **effect**, with the check for that component:
@@ -106,10 +108,10 @@ Repeat for each component:
   | Sealed Secrets | controller's cert fingerprint equals Key Vault's (install.md, "adopted the DURABLE key") |
   | Dex | an SSO `kubectl` login works; if `401`, compare the token's `kid` first (maintenance.md) |
   | kube-prometheus-stack | Prometheus targets up, Alertmanager reaches Slack, Grafana dashboards have data |
-  | Loki / Alloy | Grafana Explore shows logs from the last few minutes |
+  | Loki / Alloy | Grafana Explore shows logs from the last few minutes; per-minute line counts have no gap. An Alloy restart logs about a minute of Loki `400`s ("timestamp too old") as it replays: harmless |
   | Thanos / telemetry store | a Grafana query older than Prometheus's local retention returns data |
   | Velero | `BackupStorageLocation` `Available`; the next scheduled backup `Completed` |
-  | CloudNativePG / Barman / Postgres image | cluster `healthy`, `ContinuousArchiving=True`, projects reconnected; brief restart expected with `instances: 1` |
+  | CloudNativePG / Barman / Postgres image | cluster `healthy`, `ContinuousArchiving=True`, a WAL archived (allow `archive_timeout`, 5 min), projects reconnected (lazy apps only on their next request: check their logs). Operator, plugin and image upgrades all restart the single primary: about **3 min** of outage for every project, not seconds |
   | Headlamp | loads and SSO works |
   | ArgoCD Image Updater | logs show image checks, no auth errors |
   | ArgoCD | UI and SSO work, every app still `Synced` |
