@@ -70,3 +70,7 @@ spec:
     # rejected with "not permitted in project".
     - group: 'monitoring.coreos.com'
       kind: PodMonitor
+    # Alert routing for this namespace only: the operator pins every route to
+    # namespace=<its own>. decisions.md entry 35.
+    - group: 'monitoring.coreos.com'
+      kind: AlertmanagerConfig

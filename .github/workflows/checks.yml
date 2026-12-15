@@ -75,6 +75,71 @@ jobs:
               sys.exit(1)
           PY
 
+  alert-routing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Alertmanager tells project alerts from platform ones by namespace name, and
+      # infra's own rules opt back in by label. A miss on either is silence, not an
+      # error. decisions.md entry 35.
+      - name: Project alerts and platform alerts are told apart
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys, yaml
+
+          bad = []
+          VALUES = pathlib.Path(
+              'k8s/infra-manifest/monitoring/kube-prometheus-stack-values.yaml').read_text()
+          LOKI = pathlib.Path(
+              'k8s/infra-manifest/monitoring/governance/loki-rules-project-exceptions.yaml').read_text()
+
+          # The one regex, from the live route (not a comment) that drops project alerts.
+          routes = yaml.safe_load(VALUES)['alertmanager']['config']['route']['routes']
+          am = [m.group(1) for r in routes if r.get('receiver') == 'null'
+                and 'audience != "platform"' in r.get('matchers', [])
+                for x in r['matchers'] if (m := re.fullmatch(r'namespace =~ "([^"]+)"', x))]
+          lk = re.findall(r'namespace=~"([^"]+)"', LOKI)
+          if len(am) != 1:
+              sys.exit("kube-prometheus-stack-values.yaml: expected one route to \"null\" matching "
+                       f'namespace =~ ... and audience != "platform", found {am}')
+          regex = am[0]
+          if lk != [regex]:
+              bad.append(f"Loki rule selects {lk}, Alertmanager routes {regex!r}: they must match")
+
+          checked = 0
+          for p in sorted(pathlib.Path('k8s/projects').rglob('namespace*.y*ml')):
+              if '_template' in p.parts:
+                  continue
+              for doc in yaml.safe_load_all(p.read_text()):
+                  if doc and doc.get('kind') == 'Namespace':
+                      checked += 1
+                      name = doc['metadata']['name']
+                      if not re.fullmatch(regex, name):
+                          bad.append(f"{p}: namespace {name!r} does not match {regex!r}; "
+                                     "its alerts would go to the platform channel")
+
+          rules = 0
+          for p in sorted(pathlib.Path('k8s/infra-manifest/monitoring/governance').glob('*.y*ml')):
+              for doc in yaml.safe_load_all(p.read_text()):
+                  if not doc or doc.get('kind') != 'PrometheusRule':
+                      continue
+                  for g in doc['spec']['groups']:
+                      for r in g.get('rules', []):
+                          if 'alert' not in r:
+                              continue
+                          rules += 1
+                          if (r.get('labels') or {}).get('audience') != 'platform':
+                              bad.append(f"{p}: {r['alert']} lacks labels.audience: platform; "
+                                         "in a project namespace it would reach only the project")
+
+          print(f"regex {regex!r}: {checked} project namespace(s), {rules} infra rule(s)")
+          if not checked or not rules:
+              sys.exit("found nothing to check -- has a path moved?")
+          if bad:
+              print('\n'.join(bad), file=sys.stderr)
+              sys.exit(1)
+          PY
+
   secret-store-scope:
     runs-on: ubuntu-latest
     steps:

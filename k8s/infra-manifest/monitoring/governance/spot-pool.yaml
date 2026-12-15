@@ -26,6 +26,7 @@ spec:
           for: 10m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "Spot workloads in {{ $labels.namespace }} have had no node for 10m"
             description: >-

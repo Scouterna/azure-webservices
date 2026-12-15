@@ -43,6 +43,8 @@ say why rather than deleting it.
 | [31](#31-commit-titles-are-conventional-commits-checked-on-the-pr-title) | Commit titles are Conventional Commits, checked on the PR title | current |
 | [32](#32-dev-and-staging-may-run-on-one-spot-node-and-wait-out-an-eviction) | Dev and staging may run on one spot node, and wait out an eviction | current, first version |
 | [33](#33-prometheus-scrapes-the-control-plane-with-its-own-rotating-token-not-a-token-secret) | Prometheus scrapes the control plane with its own rotating token, not a token Secret | current |
+| [34](#34-project-exceptions-alert-from-logs-when-they-persist) | Project exceptions alert from logs, when they persist | current, first version |
+| [35](#35-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform) | A project routes its own alerts; the platform channel is for the platform | current, first version |
 
 ---
 
@@ -2463,3 +2465,125 @@ ServiceMonitors but do not support scrape classes, such as Grafana Alloy's
 `prometheus.operator.servicemonitors`, still need the Secret. Our Alloy collects
 logs and events only. If it ever scrapes ServiceMonitors, give it its own
 credential rather than turning the Secret back on.
+
+## 34. Project exceptions alert from logs, when they persist
+
+**Current.** The Loki ruler evaluates `ProjectExceptionsPersisting`
+(`governance/loki-rules-project-exceptions.yaml`). It fires for a container in any
+project namespace whose log has had a Python traceback
+(`Traceback (most recent call last)`) with no gap over 75 minutes, for 105
+minutes, as a `warning`. Like every project alert, it goes where the project
+routes it (entry 35). The rule is a ConfigMap labelled `loki_rule`, which the Loki
+chart's rules sidecar writes to `/rules/fake` (tenant `fake`, as
+`auth_enabled: false`), and the ruler reads from local storage, not the bucket.
+`LokiRulerNotDelivering` in `platform-health.yaml` fires if that rule is not
+loaded, fails to evaluate, or has no Alertmanager.
+
+**Why.** On 2026-12-14 a Scoutnet form change broke `wsj27-project-api`'s
+scheduled cache refresh. The refresh loop caught the exception, logged one
+`[ERROR]` line with no traceback every 30 minutes, and kept serving the old
+cache. Nobody saw it until the node-image upgrade on 2026-12-15 restarted the pod
+and the same code failed at startup, in prod. Nothing in the cluster read the
+logs: every alert was a metric, and a caught exception moves none.
+
+**A traceback, not an error level.** A traceback means the same in every Python
+service, whatever its log format, and the projects' convention is that one means
+a bug: broad catches log with `logger.exception`, and expected failures (an
+upstream down, an invalid token) log a warning without one
+([onboarding.md](onboarding.md#alerts-from-your-logs)). The 2026-12-14 bug printed
+no traceback, so the rule alone would have missed it; the matching app change is
+what closes that.
+
+**The timing.** The expression is true from a traceback until 75 minutes after the
+last one, and `for` restarts whenever it goes false.
+- *Window over 1h.* project-api refreshes on the hour and decodes after a fetch
+  of varying length, so the same hourly error can be a few seconds more than 60
+  minutes apart. With `[1h]` the expression dips, `for` restarts, and an hourly
+  error might never fire.
+- *`for` 30 minutes over the window.* A burst of B minutes stays true for
+  75 + B minutes. The node-image upgrade gives a burst of startup tracebacks while
+  Postgres and ScoutID come back: about 10 minutes on 2026-12-01 and 2026-12-15,
+  true for 85–86 minutes. `for: 105m` tolerates bursts up to 30 minutes; the
+  2026-12-15 crash loop of `wsj27-project-api` was true for over 280.
+- A single traceback, such as one failed request, never fires.
+
+Project logs are about 0.2 MB an hour (0.9 at peak), so evaluating the rule every
+minute is negligible.
+
+**Rejected:**
+
+- *Error-level lines (`[ERROR]`, `[CRITICAL]`).* Would have caught the 2026-12-14
+  bug with no app change, but the format is per project, and in the 30 days before
+  it WSJ27 logged about 280 expected error lines: Scoutnet timeouts, invalid OAuth
+  codes.
+- *Every traceback, at once.* Fires after most node-image upgrades, and on a single
+  bad request. A pod that cannot start is already `KubePodCrashLooping`.
+- *Rules owned by projects*, shipped from their repos like dashboards (entry 29).
+  LogQL can read every namespace, so it needs an admission policy constraining
+  the selector.
+
+**Not solved.**
+
+- **Python only, and only what is logged.** Another language's stack trace does
+  not match. An exception swallowed without `logger.exception` stays invisible.
+- **A ruler restart resets `for`.** Pending state is not persisted, so a Loki
+  restart delays an alert by up to 105 minutes.
+
+## 35. A project routes its own alerts; the platform channel is for the platform
+
+**Current.** Alertmanager sends an alert whose `namespace` matches
+`(proj|group|user)-.+` to the `"null"` receiver, unless it carries
+`audience: platform`. Every rule in `monitoring/governance/` carries that label,
+so infra's own alerts about a project namespace still reach
+`#webservices-alerts`. Everything else from a project namespace is the
+project's: the chart's pod, Deployment, Job, volume, quota and `TargetDown`
+alerts, and `ProjectExceptionsPersisting` (entry 34).
+
+A project chooses where its alerts go with an `AlertmanagerConfig` in each
+namespace it cares about, by hand or from its GitOps repo. The operator puts each
+one ahead of the root route's children with `continue: true` and adds a
+`namespace=<its own>` matcher (`alertmanagerConfigMatcherStrategy` `OnNamespace`,
+the default), so a project receives only its own alerts and the platform routes
+still run after it. The kind is allowed in the project AppProjects and
+`project-infra`, and to a namespace's `admin` through the aggregated ClusterRole
+in `cluster-infra/rbac/`. The **Alerts** dashboard shows one project
+namespace's firing and pending alerts, whether or not it has a receiver. The
+`alert-routing` CI check asserts that every namespace under `k8s/projects/`
+matches the regex, that the Loki rule uses the same one, and that every
+governance rule has `audience: platform`.
+
+**Why.** On 2026-12-15 one crash-looping WSJ27 service put eight alerts into the
+platform channel, about a project the platform could do nothing for. One shared
+channel for all projects goes unread as projects are added, and the team that can
+fix an alert should be the one that gets it, in whatever it already reads:
+Slack, Discord, Teams, email. The operator's `AlertmanagerConfig` is built for
+exactly this split, and the routing tree already accepted it.
+
+**By namespace name, not label.** Alerts carry the namespace's name, not its
+`scouterna.se/project` label. Copying namespace labels onto every alert means a
+join in every rule, including the 150-odd the chart ships. The name prefix is
+already the convention, and CI holds it.
+
+**Rejected:**
+
+- *One shared project channel.* Nobody reads it once there are ten projects.
+- *A route and receiver per project, kept by infra.* Every new channel or rotated
+  webhook would be an infra change and a Key Vault entry.
+- *A copy of project alerts to the platform channel*, all or critical only. It
+  brings back the noise; infra sees every alert in Grafana's Alerting page.
+- *Alert rules written by projects.* Prometheus and Loki have no tenancy, so a
+  rule can read every namespace, and a costly rule group saturates the
+  Prometheus disk for everyone (entry 11). The operator's `enforcedNamespaceLabel`
+  would solve the first for Prometheus; nothing yet solves the second.
+
+**Not solved.**
+
+- **A project with no `AlertmanagerConfig` is told nothing.** Its alerts are only
+  on the dashboard. Onboarding says so; nothing enforces it.
+- **A broken `AlertmanagerConfig` is silent.** The operator leaves it out and
+  keeps the rest, so a typo means no alerts for that namespace. The project
+  checks its status (onboarding.md, Alerts).
+- **The webhook is whatever the project writes.** Alertmanager, in `monitoring`,
+  will POST that namespace's alerts to any address, in-cluster ones included.
+- **A namespace outside the three prefixes counts as platform.** CI covers
+  `k8s/projects/`; a namespace created anywhere else is not checked.

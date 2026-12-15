@@ -1351,11 +1351,12 @@ An empty `result` array means the scrape is not working — check the ServiceMon
 selector still matches ArgoCD's `argocd-metrics` Service labels, which the upstream
 manifest owns and can change on an ArgoCD upgrade.
 
-Two of the eleven rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
+Two of the twelve rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
 `VeleroBackupMetricsAbsent` fire when the metric they depend on has gone missing, so
 a broken scrape reports itself instead of looking like a healthy cluster.
 `PostgresDown` does the same for the Postgres metrics, because it treats a missing
-series as down.
+series as down, and `LokiRulerNotDelivering` for the log-based alerts
+([decisions.md entry 34](decisions.md#34-project-exceptions-alert-from-logs-when-they-persist)).
 
 **`VeleroBackupMetricsAbsent` will not warn you during the install.** It is
 `absent()` with `for: 48h`, so it sits `pending` from the first evaluation and only

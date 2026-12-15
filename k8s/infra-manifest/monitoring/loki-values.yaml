@@ -44,6 +44,20 @@ loki:
   ingester:
     chunk_idle_period: 2m
     max_chunk_age: 10m
+  # Alert rules come from `loki_rule` ConfigMaps via the sidecar, not the bucket.
+  # decisions.md entry 34.
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /rules
+    alertmanager_url: http://kps-kube-prometheus-stack-alertmanager.monitoring.svc:9093
+    enable_api: true
+
+sidecar:
+  rules:
+    # Local rule storage reads <directory>/<tenant>/; auth_enabled: false means tenant "fake".
+    folder: /rules/fake
 
 singleBinary:
   replicas: 1

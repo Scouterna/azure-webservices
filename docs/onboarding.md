@@ -50,7 +50,11 @@ is excluded.
    > rejects it as a blob container name, so a project named that way onboards
    > fine and then fails later at `scripts/onboard-cnpg-backup.sh`. The name also
    > becomes database roles and backup container names — renaming afterwards
-   > means recreating them.
+   > means recreating them. **It starts with `proj-`** (a project), `group-` (a
+   > scout group) or `user-` (one person): alert routing tells project alerts from
+   > platform ones by that prefix
+   > ([decisions.md entry 35](decisions.md#35-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform)),
+   > and CI checks it.
 
    ```bash
    export PROJECT=<project name>           # the only thing to set
@@ -508,8 +512,9 @@ cannot deploy from another project's repo or into another project's namespace.
 Within your namespaces you may create workload kinds: `Deployment`,
 `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, `Service`, `Ingress`,
 `NetworkPolicy`, `ConfigMap`, `PersistentVolumeClaim`,
-`HorizontalPodAutoscaler`, `PodDisruptionBudget`, `ServiceMonitor`, Traefik
-`IngressRoute`/`Middleware`, and `SealedSecret`.
+`HorizontalPodAutoscaler`, `PodDisruptionBudget`, `ServiceMonitor`,
+`AlertmanagerConfig` ([Alerts](#alerts)), Traefik `IngressRoute`/`Middleware`, and
+`SealedSecret`.
 
 > **`SealedSecret` is yours to commit.** Seal against this cluster and your own
 > namespace with `kubeseal`, and commit the result to your own repo — the
@@ -668,6 +673,113 @@ URL's query string lands in the log as it is. Per-project isolation is planned
 
 Keep debug-level logging to dev. Every line is stored for 31 days, in storage
 all projects share.
+
+## Alerts
+
+Your project gets alerts without asking for them, but **nobody receives them
+until you say where they go.** Infra does not watch them: alerts from project
+namespaces never reach the platform channel
+([decisions.md entry 35](decisions.md#35-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform)).
+
+### What fires
+
+- **The standard Kubernetes alerts**, for every project namespace: a pod crash
+  looping or not ready, a Deployment short of replicas, a Job that failed, a
+  volume filling up, a `ServiceMonitor` target that cannot be scraped
+  (`TargetDown`).
+- **`ProjectExceptionsPersisting`**, from the logs: see
+  [Alerts from your logs](#alerts-from-your-logs).
+
+Alert rules are set by infra. A project cannot add its own yet; ask in
+`#webservices` if you need one.
+
+### Choose where they go
+
+Add an `AlertmanagerConfig` to each namespace whose alerts you want, by hand
+(`kubectl apply`) or from your GitOps repo. It sees only the alerts of its own
+namespace: the operator adds that matcher whatever you write, so one in
+`proj-<name>-prod` does not pick up `-dev`. Most projects want prod, and perhaps
+staging.
+
+The receiver can be Slack, Discord, Microsoft Teams, email, Telegram, a generic
+webhook and more. Put the webhook URL or password in a Secret in the same
+namespace, as a [SealedSecret](#commit-safe-self-service-secrets-sealed-secrets--no-infra-team)
+if you commit it. A Slack channel, linking each message to the
+[Alerts dashboard](#see-them-in-grafana):
+
+```yaml
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: alerts
+  namespace: proj-<name>-prod
+spec:
+  route:
+    receiver: team
+    groupBy: [alertname]
+    repeatInterval: 12h
+    matchers:
+      - name: severity            # leave out info-level noise
+        matchType: "=~"
+        value: warning|critical
+  receivers:
+    - name: team
+      slackConfigs:
+        - apiURL:
+            name: alert-webhook   # Secret in this namespace
+            key: url
+          sendResolved: true
+          title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+          titleLink: 'https://grafana.infra.ws.scouterna.net/d/alerts/alerts?var-namespace={{ .CommonLabels.namespace }}'
+          text: '{{ range .Alerts }}{{ .Annotations.summary }} {{ .Annotations.description }}{{ "\n" }}{{ end }}'
+```
+
+For Discord, replace `slackConfigs` with:
+
+```yaml
+      discordConfigs:
+        - apiURL: {name: alert-webhook, key: url}
+          sendResolved: true
+```
+
+For email, use `emailConfigs` with `to`, `from`, `smarthost`, `authUsername` and
+`authPassword` (a Secret reference). The cluster has no mail server: bring your
+own SMTP account.
+
+Check that it was accepted. A broken `AlertmanagerConfig` is left out of
+Alertmanager without affecting anyone else's, so a typo means silence:
+
+```bash
+kubectl -n proj-<name>-prod get alertmanagerconfig alerts -o yaml   # look for status/events
+```
+
+### See them in Grafana
+
+**Dashboards → Alerts** shows what is firing or pending in one namespace, metric
+and log alerts side by side, and which metric alerts fired over the time range.
+It works whether or not you have set up a receiver. Grafana's **Alerting** page
+shows every alert on the cluster; filter it on `namespace=proj-<name>-prod`.
+
+### Alerts from your logs
+
+`ProjectExceptionsPersisting` fires when a container keeps logging Python
+tracebacks (`Traceback (most recent call last)`): tracebacks that recur, with no
+gap over 75 minutes, for 105 minutes. A single failed request, or a few minutes
+of startup errors while the node restarts, does not fire.
+[decisions.md entry 34](decisions.md#34-project-exceptions-alert-from-logs-when-they-persist)
+has the reasoning.
+
+To get the alert when it matters, and only then, make a traceback mean a bug:
+
+- **Log a broad catch with `logger.exception(...)`**, never
+  `logger.error("...: %s", exc)`. A loop that catches `Exception`, logs one line and
+  retries hides a bug for as long as it keeps serving old data.
+- **Catch expected failures by their own type first, and log a warning without a
+  traceback**: an upstream that is down, a timeout, a database that is not up yet,
+  an invalid token from a client.
+
+To find the tracebacks, open **Dashboards → Logs**, pick the namespace and
+container, and search for `Traceback`.
 
 ## Secrets
 
