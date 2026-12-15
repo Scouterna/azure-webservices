@@ -24,6 +24,7 @@ spec:
           for: 15m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} is not syncing"
             description: >-
@@ -40,6 +41,7 @@ spec:
           for: 5m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "Velero backup schedule {{ $labels.schedule }} is failing"
             description: "A backup has failed in the last 6h. Restores are the only thing this protects, so it is invisible until one is needed."
@@ -55,6 +57,7 @@ spec:
           for: 5m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "Velero backup schedule {{ $labels.schedule }} is being rejected"
             description: >-
@@ -76,6 +79,7 @@ spec:
           for: 30m
           labels:
             severity: critical
+            audience: platform
           annotations:
             summary: "No successful Velero backup for {{ $labels.schedule }}"
             description: >-
@@ -92,6 +96,7 @@ spec:
           for: 15m
           labels:
             severity: critical
+            audience: platform
           annotations:
             summary: "Shared Postgres is failing to archive WAL"
             description: >-
@@ -108,6 +113,7 @@ spec:
           for: 10m
           labels:
             severity: critical
+            audience: platform
           annotations:
             summary: "Shared Postgres has been down for over 10 minutes"
             description: >-
@@ -135,6 +141,7 @@ spec:
           for: 48h
           labels:
             severity: critical
+            audience: platform
           annotations:
             summary: "No Velero backup metrics — backup alerting is blind"
             description: >-
@@ -152,6 +159,7 @@ spec:
           for: 15m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "ArgoCD has not reported app state for over an hour"
             description: >-
@@ -159,6 +167,30 @@ spec:
               undetected. Check the argocd-metrics ServiceMonitor still matches
               ArgoCD's Service labels (install.md §11) before assuming ArgoCD itself
               is down.
+
+        # --- Log-based alerting ---------------------------------------
+        # Alerts on log lines are evaluated by the Loki ruler, not Prometheus.
+
+        - alert: LokiRulerNotDelivering
+          # The Loki ruler is quiet when broken: no rules loaded, failing LogQL and
+          # no Alertmanager all look like "no errors". Window over `for`, so one
+          # failure still fires. decisions.md entry 34.
+          expr: |
+            absent(loki_prometheus_rule_group_rules{rule_group=~".*;project-exceptions"})
+            or sum by (rule_group) (increase(loki_prometheus_rule_evaluation_failures_total[1h])) > 0
+            or sum(increase(loki_prometheus_notifications_errors_total[1h])) > 0
+            or max(loki_prometheus_notifications_alertmanagers_discovered) < 1
+          for: 30m
+          labels:
+            severity: warning
+            audience: platform
+          annotations:
+            summary: "The Loki ruler is not evaluating or delivering log-based alerts"
+            description: >-
+              ProjectExceptionsPersisting cannot fire while this is true. Check that
+              the loki-rules-project-exceptions ConfigMap is in loki-0:/rules/fake
+              (container loki-sc-rules), then the ruler's state at
+              loki:3100/prometheus/api/v1/rules, then its alertmanager_url in /config.
 
         # --- The monitoring stack's own cost --------------------------
         # Four NodeDiskIOSaturation rounds, every one found by hand. Three were a
@@ -181,6 +213,7 @@ spec:
           for: 2h
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "Rule group {{ $labels.rule_group }} costs {{ $value | humanizePercentage }} of wall-clock to evaluate"
             description: >-
@@ -204,6 +237,7 @@ spec:
           for: 30m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "{{ $labels.namespace }}/{{ $labels.pod }} has averaged {{ $value | humanize }}B/s of disk reads over 2h"
             description: >-
@@ -223,6 +257,7 @@ spec:
           for: 30m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "ArgoCD app {{ $labels.name }} is {{ $labels.sync_status }}"
             description: >-

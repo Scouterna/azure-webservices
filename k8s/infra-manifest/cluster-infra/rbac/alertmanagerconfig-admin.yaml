@@ -1,0 +1,13 @@
+# Lets a namespace's `admin` (every project team) route its own alerts by hand.
+# Safe to grant: the operator pins each AlertmanagerConfig to alerts from its own
+# namespace. decisions.md entry 35.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: alertmanagerconfig-admin
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+rules:
+  - apiGroups: ["monitoring.coreos.com"]
+    resources: ["alertmanagerconfigs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

@@ -68,6 +68,10 @@ spec:
     # Scrape config only — a ServiceMonitor cannot grant access to anything.
     - group: 'monitoring.coreos.com'
       kind: ServiceMonitor
+    # Alert routing for this namespace only: the operator pins every route to
+    # namespace=<its own>. decisions.md entry 35.
+    - group: 'monitoring.coreos.com'
+      kind: AlertmanagerConfig
     # Traefik routing within the project's own namespaces.
     - group: 'traefik.io'
       kind: IngressRoute

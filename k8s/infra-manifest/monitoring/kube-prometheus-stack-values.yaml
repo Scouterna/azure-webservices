@@ -264,6 +264,13 @@ alertmanager:
         # single-node cluster and would drown the rest on day one.
         - matchers: ['severity = "info"']
           receiver: "null"
+        # Project alerts are the project's: its own AlertmanagerConfig routes them
+        # (inserted above this, with continue). Infra's rules opt back in with
+        # audience: platform. decisions.md entry 35.
+        - matchers:
+            - 'namespace =~ "(proj|group|user)-.+"'
+            - 'audience != "platform"'
+          receiver: "null"
         # Standing conditions, not incidents: severity is right, but hourly
         # nagging adds nothing whether it is a fresh install or a month-old
         # outage. Must precede the critical route to win. docs/decisions.md 11.
