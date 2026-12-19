@@ -161,8 +161,12 @@ Evictions are routine (about every 13 h in the first week) and raise no alert.
 `SpotWorkloadUnscheduled` fires when opted-in pods have had no node for 10
 minutes. The pod's events (`kubectl describe pod`) and the `scaleUp` section of
 the autoscaler status say why: no spot capacity in the zone, the pool at
-`spotMaxCount`, or a pod too big for a spot node. Pods keep waiting either way.
-Moving them to the core node is a change in the project's own manifests.
+`spotMaxCount`, a pod too big for a spot node, or a new VM that never joined the
+cluster. The last one clears itself: the autoscaler deletes the VM after 15
+minutes and tries again. On 2026-12-19 that took 24 minutes from eviction to
+running pods, and Azure logged no error. Look further if the alert is still
+firing after an hour. Pods keep waiting either way. Moving them to the core node
+is a change in the project's own manifests.
 
 Raising `spotMaxCount` or changing `spotVmSize` is a reviewed Bicep change, like
 `nodeCount`. The size and the OS disk type cannot change on an existing pool,

@@ -29,8 +29,10 @@ spec:
           annotations:
             summary: "Spot workloads in {{ $labels.namespace }} have had no node for 10m"
             description: >-
-              {{ $value }} pod(s) that opted in to the spot pool are unscheduled.
-              After an eviction the autoscaler normally has a new spot node within
-              ~3 min, so Azure may have no spot capacity, the pool may be at
-              spotMaxCount, or a pod may not fit a spot node. The pods wait; they
-              never fall back to the core node. docs/maintenance.md (spot pool).
+              {{ $value }} pod(s) that only run on the spot node are waiting, so
+              this environment may be down or degraded. Usually no action is needed:
+              if a new node gets stuck, the autoscaler gives up after 15 min and
+              tries again. If this still fires after an hour, check the pod events and the
+              autoscaler status: no spot capacity, pool at its maximum, or a pod too
+              big for the node. Runbook ("The spot pool"):
+              https://github.com/Scouterna/azure-webservices/blob/main/docs/maintenance.md#aks-upgrades
