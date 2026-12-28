@@ -1,0 +1,30 @@
+# Team access. The team string is the GitHub team's display name, verbatim, and
+# fails silently if wrong. See docs/onboarding.md section B.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: e-tjanster-team-admin
+  namespace: proj-scoutstuga-dev
+subjects:
+  - kind: Group
+    name: "aks:jwt:Scouterna:E-tjänster Arbetsgrupp"
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: admin
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: e-tjanster-team-admin
+  namespace: proj-scoutstuga-prod
+subjects:
+  - kind: Group
+    name: "aks:jwt:Scouterna:E-tjänster Arbetsgrupp"
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: admin
+  apiGroup: rbac.authorization.k8s.io
