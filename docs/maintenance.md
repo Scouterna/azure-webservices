@@ -132,6 +132,11 @@ Thanos, Headlamp.
   `az aks upgrade`). Do it before AKS drops support for the running minor
   (check `az aks get-versions -l <region>`). On a single-node cluster the
   upgrade is briefly disruptive — expect a short control-plane/node blip.
+- **At 1.38**: AKS turns on KMS encryption of Secrets in etcd by default, with
+  Microsoft-managed keys (Azure advisory `JJ7N-Z48`, from February 2027). The
+  advisory's required steps are only for clusters on legacy KMS with a
+  customer-managed key. This one has no KMS configured (checked 2026-12-27), so
+  there is nothing to prepare. Read the AKS release notes for side effects first.
 
 **Scaling down is the dangerous direction.** The pool is pinned to one
 availability zone (`zones: ['1']`, [decisions.md](decisions.md) entry 15) exactly
