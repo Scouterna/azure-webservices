@@ -42,7 +42,4 @@ environments:
     sourcePath: k8s/dev
     automated: true
     selfHeal: false
-  # Manual sync until the live site has moved here.
-  - name: prod
-    sourcePath: k8s/prod
-    automated: false
+  # prod is added at go-live. A manual app that has never synced alerts as OutOfSync.

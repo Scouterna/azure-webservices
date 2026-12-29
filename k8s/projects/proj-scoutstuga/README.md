@@ -17,7 +17,7 @@ Cosmos DB and Blob Storage.
 
 | File | What |
 |---|---|
-| `gitops.yaml` | registers `k8s/dev` (automated, no self-heal) and `k8s/prod` (manual) with ArgoCD |
+| `gitops.yaml` | registers `k8s/dev` with ArgoCD (automated, no self-heal). `k8s/prod` is added at go-live |
 | `infra/namespace-dev.yaml`, `infra/namespace-prod.yaml` | the namespaces, Pod Security `baseline` |
 | `infra/developer-rbac.yaml` | the team's access |
 
