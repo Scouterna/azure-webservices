@@ -12,7 +12,7 @@ does not depend on grafana.com being reachable.
 | File | Source | Notes |
 |---|---|---|
 | `traefik.json` | grafana.com **17346** | Needs `metrics.prometheus.addRoutersLabels: true` (set in traefik values) |
-| `cloudnative-pg.json` | grafana.com **20417** | Per-database panels stay empty until a project creates a CNPG cluster |
+| `cloudnative-pg.json` | grafana.com **20417** | **Adapted**: the four backup panels read `barman_cloud_cloudnative_pg_io_*`, because `cnpg_collector_*` has no backup times with the Barman plugin. Per-database panels stay empty until a project creates a CNPG cluster |
 | `cert-manager.json` | grafana.com **11001** | Certificate expiry countdown |
 | `velero.json` | grafana.com **11055** | Backup success/failure/duration |
 | `external-secrets.json` | [external-secrets repo][eso] | |
