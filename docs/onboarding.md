@@ -734,6 +734,10 @@ spec:
           text: '{{ range .Alerts }}{{ .Annotations.summary }} {{ .Annotations.description }}{{ "\n" }}{{ end }}'
 ```
 
+> **Always set `apiURL` on a Slack receiver.** Without it, Alertmanager falls back
+> to the platform's own webhook: your alerts land in `#webservices-alerts`, your
+> team gets nothing, and no error is shown.
+
 For Discord, replace `slackConfigs` with:
 
 ```yaml

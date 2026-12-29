@@ -2583,6 +2583,9 @@ already the convention, and CI holds it.
 - **A broken `AlertmanagerConfig` is silent.** The operator leaves it out and
   keeps the rest, so a typo means no alerts for that namespace. The project
   checks its status (onboarding.md, Alerts).
+- **A Slack receiver without `apiURL` posts to the platform channel.** It inherits
+  the global `slack_api_url_file`, and the operator accepts it. Removing the global
+  is worse: the same mistake would then make the whole Alertmanager config invalid.
 - **The webhook is whatever the project writes.** Alertmanager, in `monitoring`,
   will POST that namespace's alerts to any address, in-cluster ones included.
 - **A namespace outside the three prefixes counts as platform.** CI covers
