@@ -293,10 +293,8 @@ does not exist (it is created by `infra/backup-storage.bicep`, not by CNPG).
 
 - **A dropped table found after 90 days.** Outside the window there is nothing to
   recover from.
-- **Backup failure is only partly alerted.** `PostgresWALArchivingFailing` fires
-  when WAL archiving breaks — the continuous half. A failing *base* backup has no
-  alert of its own; `lastSuccessfulBackupTime` on the `ObjectStore` going stale is the
-  signal, and nothing watches it yet.
+- **A project's own instance is not alerted on.** `PostgresNoRecentBaseBackup` (no
+  base backup for 36h) watches only the shared server.
 - **No alert reaches anyone until Alertmanager has its Slack webhook**
   (`install.md` §5c). Until that secret exists, every alert above fires into a
   pod that cannot start.

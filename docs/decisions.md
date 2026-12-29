@@ -552,7 +552,7 @@ not error — it would just get noisy.
 
 A receiver alone would have delivered 155 generic Kubernetes alerts and still
 nothing about this platform's own controls, all of which fail quietly:
-`governance/platform-health.yaml` adds seven rules for exactly those.
+`governance/platform-health.yaml` adds eight rules for exactly those.
 
 | Alert | The quiet failure it catches |
 |---|---|
@@ -561,6 +561,7 @@ nothing about this platform's own controls, all of which fail quietly:
 | `VeleroBackupValidationFailing` | Backups *rejected before they start* — a different counter, so the rule above cannot see it |
 | `VeleroNoRecentBackup` | Worse — not failing, just not running |
 | `PostgresWALArchivingFailing` | The database serves queries perfectly while archiving nothing |
+| `PostgresNoRecentBaseBackup` | The nightly base backup stopped while WAL archiving carries on, so the rule above stays quiet |
 | `PostgresDown` | The shared database has not come back, and nothing pages: ArgoCD stays Synced, and a short weekly restart is expected ([entry 16](#16-node-image-upgrades-stay-automatic-and-the-shared-postgres-has-no-pdb)) |
 | `ArgoCDAppNotSynced` | GitOps stopped converging, so every control in this repo quietly stops being enforced. A project's own app is `ProjectAppNotSynced`, which goes to the project ([entry 36](#36-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform)) |
 
@@ -594,6 +595,16 @@ rides out a node upgrade, which takes Postgres down for about 5 minutes twice
 outage. **It cannot see a whole-node outage**: Prometheus and Alertmanager run on
 the same node and go down with everything else. It catches the database not
 coming back once monitoring has.
+
+**`PostgresNoRecentBaseBackup` reads the Barman plugin's metric, and fires on
+absence too** (2026-12-29). CNPG's own `cnpg_collector_last_available_backup_timestamp`
+is always 0 with the plugin, so a rule on it would fire forever. The rule is
+`absent(timestamp > time() - 36h)`, which covers a stale backup, no backup at all
+(the metric is 0) and a renamed or lost metric in one expression. 36h is the same
+allowance as `VeleroNoRecentBackup`: the first 91 nightly backups were never more than
+24.01 hours apart, so it fires the afternoon after one missed night. It is a `warning`
+because older backups plus the WAL still restore to any moment. A new install fires it
+after 30 minutes, until the first base backup is done.
 
 **Every Velero rule is scoped to `schedule!=""`.** Velero exports its backup
 metrics once per schedule *and* once with an empty `schedule` label, covering
