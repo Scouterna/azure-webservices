@@ -101,6 +101,12 @@ config:
       redirectURIs:
         - https://dev1.id.scouterna.se/realms/master/broker/dex/endpoint
       secretEnv: SCOUTID_KEYCLOAK_DEV_CLIENT_SECRET
+    # Temporary search test. Its oauth2-proxy does the team check.
+    - id: search-test
+      name: Search test
+      redirectURIs:
+        - https://soktest.app.ws.scouterna.net/oauth2/callback
+      secretEnv: SEARCH_TEST_CLIENT_SECRET
 
 # Inject the GitHub client secret and the Headlamp client secret from the
 # ESO-managed Kubernetes secret `dex-oauth`, and the ScoutID client secrets
@@ -131,6 +137,11 @@ envVars:
     valueFrom:
       secretKeyRef:
         name: dex-scoutid-keycloak-dev       # sealedsecret-scoutid-keycloak-dev.yaml
+        key: client-secret
+  - name: SEARCH_TEST_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: dex-search-test                # sealedsecret-search-test.yaml
         key: client-secret
 
 ingress:
