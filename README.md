@@ -79,18 +79,18 @@ writes, such as the shared PostgreSQL
 | Service | What it does | Chart |
 |---|---|---|
 | **cluster-infra** | StorageClasses, cert-manager ClusterIssuers, cluster-wide NetworkPolicy | raw manifests |
-| **cert-manager** | TLS certificates (Let's Encrypt) | `cert-manager` v1.21.0 |
-| **Traefik** | Ingress controller (default class) + LoadBalancer | `traefik` 41.0.2 |
+| **cert-manager** | TLS certificates (Let's Encrypt) | `cert-manager` v1.21.3 |
+| **Traefik** | Ingress controller (default class) + LoadBalancer | `traefik` 43.1.0 |
 | **telemetry store** | Object storage backing Loki + Thanos (runs PGSTY Silo, a MinIO fork; not for projects) | `minio` 5.4.0 |
-| **CloudNativePG** | PostgreSQL operator + the shared PostgreSQL server | `cloudnative-pg` 0.29.0 |
-| **External Secrets** | Sync secrets from Azure Key Vault (Workload Identity) | `external-secrets` 2.8.0 |
-| **Sealed Secrets** | Commit-safe secrets projects can self-serve | `sealed-secrets` 2.19.1 |
-| **monitoring** | Prometheus + Grafana + Alertmanager | `kube-prometheus-stack` 87.19.2 |
-| **Loki + Alloy** | Log aggregation and collection | `loki` 18.5.4, `alloy` 1.11.0 |
-| **Thanos** | Long-term / HA metrics (telemetry-store-backed) | `thanos` 1.24.0 |
-| **Dex** | GitHub SSO for Headlamp and `kubectl` | `dex` 0.24.1 |
-| **Headlamp** | Kubernetes web UI (GitHub SSO via Dex) | raw manifests, image `v0.41.0` |
-| **Velero** | Namespace + PVC backups to Azure Blob | `velero` 12.1.0 |
+| **CloudNativePG** | PostgreSQL operator + the shared PostgreSQL server | `cloudnative-pg` 0.29.2 |
+| **External Secrets** | Sync secrets from Azure Key Vault (Workload Identity) | `external-secrets` 2.15.0 |
+| **Sealed Secrets** | Commit-safe secrets projects can self-serve | `sealed-secrets` 2.22.0 |
+| **monitoring** | Prometheus + Grafana + Alertmanager | `kube-prometheus-stack` 94.5.0 |
+| **Loki + Alloy** | Log aggregation and collection | `loki` 21.6.6, `alloy` 1.16.0 |
+| **Thanos** | Long-term / HA metrics (telemetry-store-backed) | `thanos` 1.24.3 |
+| **Dex** | GitHub SSO for Headlamp and `kubectl` | `dex` 0.26.0 |
+| **Headlamp** | Kubernetes web UI (GitHub SSO via Dex) | raw manifests, image `v0.46.0` |
+| **Velero** | Namespace + PVC backups to Azure Blob | `velero` 12.2.5 |
 | **governance** | Per-namespace dashboard + soft-threshold alerts | raw manifests |
 
 Charts come from their upstream repositories; only the **values** live here (the
