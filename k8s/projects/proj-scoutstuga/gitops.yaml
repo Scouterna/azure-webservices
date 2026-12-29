@@ -1,0 +1,45 @@
+# Wires a project's OWN GitOps repo into ArgoCD. INFRA-OWNED: this file lives in
+# the infra repo and only infra commits it. It is the one-time registration —
+# after this the project commits to its own repo and never touches this one.
+#
+# What this generates (see k8s/argocd/projects-root/gitops-appset.yaml):
+#   - ONE AppProject named <project>, scoped to THIS repo and THIS project's
+#     namespaces only, and
+#   - one Application per environment listed below.
+#
+# What the project may deploy is deliberately limited to workload kinds. It
+# CANNOT create RoleBinding, ServiceAccount, Secret, ExternalSecret, ArgoCD
+# Applications, or CNPG databases — those stay infra-granted via infra/.
+# See docs/onboarding.md.
+
+# Must match the directory name under k8s/projects/ and the namespace prefix.
+project: proj-scoutstuga
+
+# The project's own GitOps repo. Must be an exact URL — it becomes the sole
+# entry in the generated AppProject's sourceRepos.
+# PUBLIC repos need no credential. A PRIVATE repo additionally needs an ArgoCD
+# repository credential whose URL SCHEME matches this one (see docs/onboarding.md).
+repoURL: https://github.com/Scouterna/scoutstuga-v2.git
+
+# Branch or tag ArgoCD tracks.
+revision: main
+
+# One entry per environment. `name` must match the namespace suffix, so `dev`
+# targets namespace proj-scoutstuga-dev — which infra/namespace-dev.yaml must create.
+#
+# `sourcePath` is the directory INSIDE the project's repo holding that environment's
+# manifests (plain YAML or a Helm chart; ArgoCD detects which).
+#
+# `automated` true  → ArgoCD applies and self-heals; the cluster always matches Git.
+#             false → ArgoCD reports drift but changes nothing until a deliberate
+#                     sync. Lets the project keep hand-editing; note a later sync
+#                     DISCARDS those edits (see docs/argocd.md).
+# `selfHeal` optional, default true. false with automated: true syncs on each
+#             commit or new image but leaves hand edits alone in between.
+environments:
+  # Keeps hand edits until the next commit, so the team can try things out.
+  - name: dev
+    sourcePath: k8s/dev
+    automated: true
+    selfHeal: false
+  # prod is added at go-live. A manual app that has never synced alerts as OutOfSync.
