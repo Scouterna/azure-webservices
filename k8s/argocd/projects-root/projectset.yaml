@@ -50,9 +50,9 @@ spec:
         server: https://kubernetes.default.svc
       syncPolicy:
         automated:
-          # selfHeal keeps the cluster matching git; prune is OFF so removing a
-          # project's dir from git does NOT auto-delete a live namespace and all
-          # its data — infra deletes namespaces deliberately.
+          # prune off: removing ONE file deletes nothing. Removing the whole dir
+          # still deletes the namespace and its data, via the Application's
+          # finalizer: docs/onboarding.md "Removing a project".
           selfHeal: true
           prune: false
         syncOptions:

@@ -1308,11 +1308,63 @@ Restores need the Velero CLI (`velero` — install from the Velero releases) wit
 
 ## Removing a project
 
-The ApplicationSet runs with **prune disabled** for exactly one reason: removing
-a project's directory from Git must not silently delete a live namespace and all
-its data. To decommission a project, delete its namespace(s) deliberately
-(`kubectl delete ns <project>-dev …`) and *then* remove
-`k8s/projects/<project>/` from Git.
+> **Removing `k8s/projects/<project>/` from `main` deletes the project's live
+> namespaces and everything in them, volumes included.** Renaming the directory
+> does the same. `prune: false` does not prevent it. The ApplicationSet deletes
+> the Application it generated, and that Application's
+> `resources-finalizer.argocd.argoproj.io` finalizer then deletes everything it
+> manages. The volumes go too, because their reclaim policy is `Delete`.
+
+What `prune: false` does protect against is smaller: removing one file while the
+Application remains.
+
+| Removed from `main` | What happens in the cluster |
+|---|---|
+| the whole `k8s/projects/<project>/` directory | every namespace of the project is deleted, with its data |
+| `gitops.yaml`, or one environment in it | the workload ArgoCD deployed for it is deleted, including PVCs from the project's repo; the namespace stays |
+| one file in `infra/`, such as `namespace-staging.yaml` | nothing; delete the live object by hand afterwards |
+
+**To remove a whole project:**
+
+1. **Save what must be kept.** Check that the latest `daily-projects` backup
+   completed and contains the namespaces
+   ([backups](#namespace--pvc-backups-velero)). Backups expire after 14 days
+   (daily) or 90 days (weekly), so copy out anything needed for longer.
+2. **Retire its shared database**, if it has one, as described in
+   [postgres.md](postgres.md). It lives outside the project's namespaces, so the
+   next step does not touch it.
+3. **Remove the project in a PR**, and say in the description that merging deletes
+   the namespaces. Remove `k8s/projects/<project>/`, and where they exist
+   `k8s/argocd/projects/<project>.yaml` and the project's
+   [Dex client](#github-login-for-the-projects-own-identity-provider).
+4. **After the merge, check that it is gone:**
+
+   ```bash
+   kubectl -n argocd get app | grep <project>                   # nothing
+   kubectl get ns -l scouterna.se/project=<project>             # nothing
+   ```
+
+   If a namespace is still there once its Application is gone, delete it with
+   `kubectl delete ns <namespace>`.
+5. **Delete the AppProject last**, once no Application uses it:
+   `kubectl -n argocd delete appproject <project>`. The `argocd-projects` app does
+   not prune, so removing the file leaves the live object behind.
+
+**To remove one environment**, take a backup as above, then remove its entry in
+`gitops.yaml` and its files in `infra/` in one PR. After the merge, wait until
+ArgoCD has picked it up (about three minutes). The two revisions must match:
+
+```bash
+git fetch origin && git rev-parse origin/main
+kubectl -n argocd get app project-infra-<project> -o jsonpath='{.status.sync.revision}{"\n"}'
+kubectl -n argocd get app <project>-<env>                    # NotFound
+```
+
+Then delete the namespace with `kubectl delete ns <project>-<env>`, and check a
+minute later that it has not come back.
+
+> **Do not delete a namespace while its manifest is still on `main`.** `selfHeal`
+> recreates it, empty, and the project's own Application may deploy into it again.
 
 ## Governance by observation (what the infra group watches)
 
