@@ -266,7 +266,7 @@ alertmanager:
           receiver: "null"
         # Project alerts are the project's: its own AlertmanagerConfig routes them
         # (inserted above this, with continue). Infra's rules opt back in with
-        # audience: platform. decisions.md entry 35.
+        # audience: platform. decisions.md entry 36.
         - matchers:
             - 'namespace =~ "(proj|group|user)-.+"'
             - 'audience != "platform"'
@@ -290,9 +290,13 @@ alertmanager:
             # exposes; Grafana shows the same alerts behind SSO.
             title_link: https://grafana.infra.ws.scouterna.net/alerting/groups
             title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}'
-            text: >-
-              {{ range .Alerts }}*{{ .Labels.severity }}* {{ .Annotations.summary }}
-              {{ if .Annotations.description }}{{ .Annotations.description }}
+            # `|-`, not `>-`: folding runs grouped alerts together in one paragraph.
+            # A FIRING message also carries the group's resolved alerts, so mark them.
+            text: |-
+              {{ range .Alerts.Firing }}*{{ .Labels.severity }}* {{ .Annotations.summary }}
+              {{ with .Annotations.description }}{{ . }}
+              {{ end }}{{ end }}{{ if .Alerts.Resolved }}*Resolved, was:*
+              {{ range .Alerts.Resolved }}• {{ .Annotations.summary }}{{ with .Annotations.description }} {{ . }}{{ end }}
               {{ end }}{{ end }}
   alertmanagerSpec:
     # Mounts at /etc/alertmanager/secrets/alertmanager-slack/ — the ExternalSecret

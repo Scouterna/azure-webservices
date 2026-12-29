@@ -174,7 +174,7 @@ spec:
         - alert: LokiRulerNotDelivering
           # The Loki ruler is quiet when broken: no rules loaded, failing LogQL and
           # no Alertmanager all look like "no errors". Window over `for`, so one
-          # failure still fires. decisions.md entry 34.
+          # failure still fires. decisions.md entry 35.
           expr: |
             absent(loki_prometheus_rule_group_rules{rule_group=~".*;project-exceptions"})
             or sum by (rule_group) (increase(loki_prometheus_rule_evaluation_failures_total[1h])) > 0

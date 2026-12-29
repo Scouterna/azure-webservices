@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v5
       # Alertmanager tells project alerts from platform ones by namespace name, and
       # infra's own rules opt back in by label. A miss on either is silence, not an
-      # error. decisions.md entry 35.
+      # error. decisions.md entry 36.
       - name: Project alerts and platform alerts are told apart
         run: |
           python3 - <<'PY'

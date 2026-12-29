@@ -69,7 +69,7 @@ spec:
     - group: 'monitoring.coreos.com'
       kind: ServiceMonitor
     # Alert routing for this namespace only: the operator pins every route to
-    # namespace=<its own>. decisions.md entry 35.
+    # namespace=<its own>. decisions.md entry 36.
     - group: 'monitoring.coreos.com'
       kind: AlertmanagerConfig
     # Traefik routing within the project's own namespaces.

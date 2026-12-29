@@ -467,6 +467,19 @@ if ! az keyvault secret show --vault-name $KEY_VAULT_NAME --name sealed-secrets-
 fi
 ```
 
+**Live cluster only, and only when the key pair is new:** publish the public half,
+which projects seal with ([k8s/access/README.md](../k8s/access/README.md)), and
+commit it. A rebuild that reuses the key skips this.
+
+```bash
+az keyvault secret show --vault-name $KEY_VAULT_NAME --name sealed-secrets-tls-crt \
+  --query value -o tsv > "$(git rev-parse --show-toplevel)/k8s/access/sealed-secrets.crt"
+```
+
+**Never do this for a test cluster.** `scripts/new-project-db.sh` and every project
+seal with that file, and what they seal would not decrypt in the live cluster. Save
+a test cluster's certificate outside the repo and pass it with `--cert`.
+
 The `ExternalSecret`s then produce the in-cluster secrets consumers expect:
 `telemetry-store-root`, `loki-telemetry-store`, `thanos-objstore` (composed from
 the telemetry-store values),
@@ -1063,10 +1076,14 @@ kill %1
 # Must be the same fingerprint as the durable cert in Key Vault:
 az keyvault secret show --vault-name $KEY_VAULT_NAME --name sealed-secrets-tls-crt \
   --query value -o tsv | openssl x509 -noout -fingerprint -sha256
+
+# Live cluster: and as the committed copy that projects seal with:
+openssl x509 -noout -fingerprint -sha256 -in k8s/access/sealed-secrets.crt
 ```
 
-If they differ, the controller is sealing with a key that is **not** in Key Vault
-and the next rebuild cannot decrypt what you seal today.
+If the first two differ, the controller is sealing with a key that is **not** in
+Key Vault and the next rebuild cannot decrypt what you seal today. If the
+committed copy differs, whatever projects seal with it does not decrypt.
 
 ### Backups are actually running
 
@@ -1195,6 +1212,35 @@ The HTTP-01 solver path cannot be probed until a renewal: check `grafana-tls`
 is still `Ready` after its next renewal (`kubectl -n monitoring get certificate`),
 or prove it early with a `letsencrypt-staging` Certificate for the same host
 ([security.md](security.md) §5).
+
+### Sealed Secrets controller is closed
+
+Two paths lead to the controller's API, and each has its own control
+([security.md](security.md) §6). Check both, and that the scrape still works:
+
+```bash
+# 1. Through the API server's proxy: `no` for a project team and for a pod's token
+for g in 'aks:jwt:Scouterna:<Team Display Name>' system:serviceaccounts; do
+  for v in get create; do
+    kubectl auth can-i $v services/sealed-secrets-controller --subresource=proxy \
+      -n sealed-secrets --as=probe --as-group="$g" --as-group=system:authenticated
+  done
+done
+
+# 2. Over the pod network, from a project namespace: both must exit 28 (timeout)
+kubectl run seal-probe --restart=Never -n <project-ns> --image=curlimages/curl:latest \
+  --command -- sh -c 'for u in http://sealed-secrets-controller.sealed-secrets:8080/v1/cert.pem \
+    http://sealed-secrets-controller-metrics.sealed-secrets:8081/metrics; do
+    curl -sS -m 5 -o /dev/null "$u"; echo "$u exit=$?"; done'
+kubectl -n <project-ns> wait --for=jsonpath='{.status.phase}'=Succeeded pod/seal-probe --timeout=60s
+kubectl -n <project-ns> logs seal-probe; kubectl -n <project-ns> delete pod seal-probe
+
+# 3. Infra still gets through: prints the certificate
+kubeseal --controller-namespace sealed-secrets --fetch-cert | openssl x509 -noout -fingerprint -sha256
+```
+
+4. In Grafana, `up{namespace="sealed-secrets"}` must still be `1`. `0` means the
+   policy blocks the scrape.
 
 ### Audit logs are actually arriving
 
@@ -1356,7 +1402,7 @@ Two of the twelve rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
 a broken scrape reports itself instead of looking like a healthy cluster.
 `PostgresDown` does the same for the Postgres metrics, because it treats a missing
 series as down, and `LokiRulerNotDelivering` for the log-based alerts
-([decisions.md entry 34](decisions.md#34-project-exceptions-alert-from-logs-when-they-persist)).
+([decisions.md entry 35](decisions.md#35-project-exceptions-alert-from-logs-when-they-persist)).
 
 **`VeleroBackupMetricsAbsent` will not warn you during the install.** It is
 `absent()` with `for: 48h`, so it sits `pending` from the first evaluation and only

@@ -1,5 +1,5 @@
 # Loki alert rule: a project container that keeps logging Python tracebacks.
-# The Loki rules sidecar loads it into the ruler; decisions.md entry 34.
+# The Loki rules sidecar loads it into the ruler; decisions.md entry 35.
 apiVersion: v1
 kind: ConfigMap
 metadata:

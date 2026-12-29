@@ -43,8 +43,9 @@ say why rather than deleting it.
 | [31](#31-commit-titles-are-conventional-commits-checked-on-the-pr-title) | Commit titles are Conventional Commits, checked on the PR title | current |
 | [32](#32-dev-and-staging-may-run-on-one-spot-node-and-wait-out-an-eviction) | Dev and staging may run on one spot node, and wait out an eviction | current, first version |
 | [33](#33-prometheus-scrapes-the-control-plane-with-its-own-rotating-token-not-a-token-secret) | Prometheus scrapes the control plane with its own rotating token, not a token Secret | current |
-| [34](#34-project-exceptions-alert-from-logs-when-they-persist) | Project exceptions alert from logs, when they persist | current, first version |
-| [35](#35-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform) | A project routes its own alerts; the platform channel is for the platform | current, first version |
+| [34](#34-the-sealing-certificate-is-published-and-only-infra-reaches-the-controller) | The sealing certificate is published, and only infra reaches the controller | current |
+| [35](#35-project-exceptions-alert-from-logs-when-they-persist) | Project exceptions alert from logs, when they persist | current, first version |
+| [36](#36-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform) | A project routes its own alerts; the platform channel is for the platform | current, first version |
 
 ---
 
@@ -2466,14 +2467,44 @@ ServiceMonitors but do not support scrape classes, such as Grafana Alloy's
 logs and events only. If it ever scrapes ServiceMonitors, give it its own
 credential rather than turning the Secret back on.
 
-## 34. Project exceptions alert from logs, when they persist
+## 34. The sealing certificate is published, and only infra reaches the controller
+
+**Current.** The Sealed Secrets certificate is committed as
+`k8s/access/sealed-secrets.crt`, and projects seal with `kubeseal --cert`. The
+chart's `service-proxier` RoleBinding is off, and a NetworkPolicy admits only the
+API server's proxy and Prometheus to the controller. How each path is closed:
+[security.md](security.md) §6.
+
+**Why.** The chart's default lets every logged-in user and every pod call the
+controller, and its own values file calls that "very broad". The controller holds
+the key to every sealed secret in a public repo, so a bug in its API would be
+reachable from any project. Projects used that access for one thing: fetching a
+public certificate. Ours does not change, because the sealing key is durable and
+rotation is off, so a file does the same job. It also lets a project seal before
+it has cluster access, or before its namespace exists.
+
+**Rejected:**
+
+- *Keep the chart default.* Costs nothing until the next bug in that API.
+- *Narrow the binding to the onboarded teams.* `kubeseal` would work as before,
+  but every onboarding would have one more list to edit, to hand out a file that is
+  public anyway.
+- *The chart's own `networkPolicy.enabled`.* It opens both ports to every source.
+
+**Cost, accepted.** Projects lose `kubeseal --validate` and `--re-encrypt`. A bad
+seal shows up as a `SealedSecret` that is not `Synced` in the project's namespace.
+Replacing the sealing key now also means replacing the committed file and telling
+the projects that keep their own copy. The certificate expires on 2036-07-20, and
+`kubeseal` refuses to seal with an expired one.
+
+## 35. Project exceptions alert from logs, when they persist
 
 **Current.** The Loki ruler evaluates `ProjectExceptionsPersisting`
 (`governance/loki-rules-project-exceptions.yaml`). It fires for a container in any
 project namespace whose log has had a Python traceback
 (`Traceback (most recent call last)`) with no gap over 75 minutes, for 105
 minutes, as a `warning`. Like every project alert, it goes where the project
-routes it (entry 35). The rule is a ConfigMap labelled `loki_rule`, which the Loki
+routes it (entry 36). The rule is a ConfigMap labelled `loki_rule`, which the Loki
 chart's rules sidecar writes to `/rules/fake` (tenant `fake`, as
 `auth_enabled: false`), and the ruler reads from local storage, not the bucket.
 `LokiRulerNotDelivering` in `platform-health.yaml` fires if that rule is not
@@ -2529,7 +2560,7 @@ minute is negligible.
 - **A ruler restart resets `for`.** Pending state is not persisted, so a Loki
   restart delays an alert by up to 105 minutes.
 
-## 35. A project routes its own alerts; the platform channel is for the platform
+## 36. A project routes its own alerts; the platform channel is for the platform
 
 **Current.** Alertmanager sends an alert whose `namespace` matches
 `(proj|group|user)-.+` to the `"null"` receiver, unless it carries
@@ -2537,7 +2568,7 @@ minute is negligible.
 so infra's own alerts about a project namespace still reach
 `#webservices-alerts`. Everything else from a project namespace is the
 project's: the chart's pod, Deployment, Job, volume, quota and `TargetDown`
-alerts, and `ProjectExceptionsPersisting` (entry 34).
+alerts, and `ProjectExceptionsPersisting` (entry 35).
 
 A project chooses where its alerts go with an `AlertmanagerConfig` in each
 namespace it cares about, by hand or from its GitOps repo. The operator puts each

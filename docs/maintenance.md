@@ -111,6 +111,13 @@ Thanos, Headlamp.
    with `helm template <chart> --repo <url> --version <new> -f <values>` before
    committing (catches schema/breaking changes without touching the cluster).
 4. Commit. ArgoCD syncs. Watch the app go `Synced/Healthy` and the pods roll.
+   A changed `targetRevision` reaches the app only after **`infra-root`**
+   (which owns the Application spec) refreshes: refresh it first, then the app.
+   Check that every Deployment actually rolled: a component the chart leaves
+   untouched for months can hit a scheduling trap on its first roll. The Loki
+   gateway's *required* per-host anti-affinity deadlocked on our one node, and
+   because the rule is symmetric, removing it from the template did not free
+   the rollout while the old pod still carried it (2026-12, #103/#104).
 5. Verify the service functionally (e.g. Grafana loads, a cert issues, Loki
    ingests) — not just that pods are Running.
 
@@ -125,6 +132,11 @@ Thanos, Headlamp.
   `az aks upgrade`). Do it before AKS drops support for the running minor
   (check `az aks get-versions -l <region>`). On a single-node cluster the
   upgrade is briefly disruptive — expect a short control-plane/node blip.
+- **At 1.38**: AKS turns on KMS encryption of Secrets in etcd by default, with
+  Microsoft-managed keys (Azure advisory `JJ7N-Z48`, from February 2027). The
+  advisory's required steps are only for clusters on legacy KMS with a
+  customer-managed key. This one has no KMS configured (checked 2026-12-27), so
+  there is nothing to prepare. Read the AKS release notes for side effects first.
 
 **Scaling down is the dangerous direction.** The pool is pinned to one
 availability zone (`zones: ['1']`, [decisions.md](decisions.md) entry 15) exactly
@@ -161,8 +173,12 @@ Evictions are routine (about every 13 h in the first week) and raise no alert.
 `SpotWorkloadUnscheduled` fires when opted-in pods have had no node for 10
 minutes. The pod's events (`kubectl describe pod`) and the `scaleUp` section of
 the autoscaler status say why: no spot capacity in the zone, the pool at
-`spotMaxCount`, or a pod too big for a spot node. Pods keep waiting either way.
-Moving them to the core node is a change in the project's own manifests.
+`spotMaxCount`, a pod too big for a spot node, or a new VM that never joined the
+cluster. The last one clears itself: the autoscaler deletes the VM after 15
+minutes and tries again. On 2026-12-19 that took 24 minutes from eviction to
+running pods, and Azure logged no error. Look further if the alert is still
+firing after an hour. Pods keep waiting either way. Moving them to the core node
+is a change in the project's own manifests.
 
 Raising `spotMaxCount` or changing `spotVmSize` is a reviewed Bicep change, like
 `nodeCount`. The size and the OS disk type cannot change on an existing pool,
@@ -404,28 +420,33 @@ above: merge fast-mover PRs promptly, batch the stable ones. It does **not**
 detect a withdrawn image; that is
 [`check-images-pullable.sh`](#upstream-withdrawal).
 
-## Current pins (baseline)
+## Current pins
 
-As of the initial build:
+As of the end of the first maintenance cycle (2026-12-08). Rows behind upstream
+say why.
 
 | Component | Pin |
 |---|---|
 | AKS Kubernetes | 1.36 (minor alias — the patch channel owns the patch) |
-| ArgoCD | v3.4.5 |
-| cert-manager | v1.21.0 |
-| Traefik | 41.0.2 (v3.7) |
-| Gateway API CRDs | v1.5.1 |
-| Telemetry store | min.io chart 5.4.0; image `pgsty/silo` RELEASE.2026-09-16 (since 2026-09-25) |
-| kube-prometheus-stack | 87.19.2 |
-| Loki / Alloy | 18.5.4 (grafana-community OSS fork) / 1.11.0 |
-| Thanos (stevehipwell) | 1.24.0 (app 0.42.2) |
-| External Secrets | 2.8.0 |
-| CloudNativePG | 0.29.0 (app 1.30.0) |
-| Headlamp | 0.41.0 |
-| Velero | 12.1.0 (app 1.18.1) |
-| CNPG Barman Cloud Plugin | v0.13.0 |
+| ArgoCD | v3.4.5 — behind (v3.4.16; v3.6.4 newest): not in Git, upgrade not yet decided |
+| cert-manager | v1.21.3 |
+| Traefik | 43.1.0 (v3.8.0) |
+| Gateway API CRDs | v1.7.0 |
+| Telemetry store | min.io chart 5.4.0; image `pgsty/silo` RELEASE.2026-12-07 |
+| kube-prometheus-stack | 94.5.0 — 94.6.0 released after the bump, next cycle |
+| Loki / Alloy | 21.6.6 (app 3.7.11, grafana-community OSS fork) / 1.16.0 (app v1.22.0) |
+| Thanos (stevehipwell) | 1.24.3 (app 0.42.5) |
+| External Secrets | 2.15.0 |
+| Sealed Secrets | 2.22.0 (controller 0.41.2) |
+| Dex | 0.26.0 (app 2.46.0) |
+| CloudNativePG | 0.29.2 (app 1.30.2) |
+| Shared PostgreSQL image | `17.12-202612070809-standard-trixie` |
+| CNPG Barman Cloud Plugin | v0.16.0 |
+| Headlamp | v0.46.0 |
+| Velero | 12.2.5 (app 1.18.2) |
+| ArgoCD Image Updater | 1.5.1 |
 
-> The cluster was launched on current versions of the fast-movers (ESO, kps,
+> History: the cluster was launched on current versions of the fast-movers (ESO, kps,
 > Traefik brought to latest at build time) so the first maintenance cycle isn't a
 > migration. Breaking changes handled during that bump, for reference:
 > - **ESO 0.x → 2.x**: our CRs were already on the `v1` API, so no manifest change
