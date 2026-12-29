@@ -530,8 +530,15 @@ two replicas' counters differ, every switch looks like a counter reset and
 500 counter had sat at 39 on one replica and 41 on the other all day: zero real
 errors, a 3.9% error rate on paper. A higher threshold would only move the line
 the artifact has to cross, and the Standard control-plane tier would not help.
-`KubeAggregatedAPIErrors`, `KubeAggregatedAPIDown` and `KubeAPITerminatedRequests`
-read the same target the same way and stay enabled until they misfire.
+`KubeAPITerminatedRequests` reads the same target the same way and stays enabled
+until it misfires.
+
+**`KubeAggregatedAPIErrors` followed on 2026-12-29, for the same reason.** Its error
+counter for the metrics API stood still at 11 on one replica and 14 on the other,
+and the alert was pending in about half of the samples over 24 hours. It needs 10
+unbroken minutes, so it had not been seen firing in 30 days, but would by chance.
+`KubeAggregatedAPIDown` stays and still catches a real outage: it reads a gauge of
+whether the API is available now, which has no resets to misread.
 
 **`KubeCPUOvercommit` and `KubeMemoryOvercommit` are disabled too, on
 2026-11-22.** The spot pool made them fire; the reasoning is in entry 32.

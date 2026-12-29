@@ -160,9 +160,10 @@ defaultRules:
     kubeApiserverSlos: false
     kubeApiserverAvailability: false
   # Scrapes alternate between AKS API-server replicas behind one target, so every
-  # switch reads as a counter reset and rate() invents 5xx. decisions.md entry 11.
+  # switch reads as a counter reset and rate() invents errors. decisions.md entry 11.
   disabled:
     KubeClientErrors: true
+    KubeAggregatedAPIErrors: true   # KubeAggregatedAPIDown stays: a gauge, unaffected
     # "Survive losing the largest node" counts the opt-in spot node as spare room
     # for core pods, so both fire whenever it is up. decisions.md entry 32.
     KubeCPUOvercommit: true
