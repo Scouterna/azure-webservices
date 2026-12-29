@@ -483,7 +483,7 @@ the recipe.
 
 Commit `gitops.yaml` only once the paths it names exist in the repo. An
 Application pointing at a missing path sits in `ComparisonError`, and after 30
-minutes `ArgoCDAppNotSynced` fires.
+minutes `ProjectAppNotSynced` fires.
 
 #### Moving from by-hand (C1) to GitOps
 
@@ -676,9 +676,10 @@ all projects share.
 
 ## Alerts
 
-Your project gets alerts without asking for them, but **nobody receives them
-until you say where they go.** Infra does not watch them: alerts from project
-namespaces never reach the platform channel
+Your project gets alerts without asking for them. By default they are posted to the
+Slack channel **`#webservices-project-alerts`**, shared by all projects: join it, or
+[choose a destination of your own](#choose-where-they-go). **Infra does not watch
+that channel**, and does not act on a project's alerts
 ([decisions.md entry 36](decisions.md#36-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform)).
 
 ### What fires
@@ -689,11 +690,19 @@ namespaces never reach the platform channel
   (`TargetDown`).
 - **`ProjectExceptionsPersisting`**, from the logs: see
   [Alerts from your logs](#alerts-from-your-logs).
+- **`ProjectAppNotSynced`**: ArgoCD has not been able to deploy your GitOps repo for
+  30 minutes.
+- **`SpotWorkloadUnscheduled`**: pods that only run on the spot node have had no node
+  for 10 minutes. It usually clears itself.
 
 Alert rules are set by infra. A project cannot add its own yet; ask in
 `#webservices` if you need one.
 
 ### Choose where they go
+
+You need this only if the shared channel is not enough. Your alerts then go to both
+places; once yours works, ask in `#webservices` to have your namespace taken out of
+the shared channel.
 
 Add an `AlertmanagerConfig` to each namespace whose alerts you want, by hand
 (`kubectl apply`) or from your GitOps repo. It sees only the alerts of its own
@@ -735,8 +744,8 @@ spec:
 ```
 
 > **Always set `apiURL` on a Slack receiver.** Without it, Alertmanager falls back
-> to the platform's own webhook: your alerts land in `#webservices-alerts`, your
-> team gets nothing, and no error is shown.
+> to the shared channel's webhook: your alerts land in `#webservices-project-alerts`
+> instead of your own channel, and no error is shown.
 
 For Discord, replace `slackConfigs` with:
 
@@ -751,7 +760,8 @@ For email, use `emailConfigs` with `to`, `from`, `smarthost`, `authUsername` and
 own SMTP account.
 
 Check that it was accepted. A broken `AlertmanagerConfig` is left out of
-Alertmanager without affecting anyone else's, so a typo means silence:
+Alertmanager without affecting anyone else's, so a typo means your own channel stays
+silent. Check this before you leave the shared channel:
 
 ```bash
 kubectl -n proj-<name>-prod get alertmanagerconfig alerts -o yaml   # look for status/events

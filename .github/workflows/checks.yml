@@ -80,8 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # Alertmanager tells project alerts from platform ones by namespace name, and
-      # infra's own rules opt back in by label. A miss on either is silence, not an
-      # error. decisions.md entry 36.
+      # infra's own rules say by label whom they are for. A miss on either sends the
+      # alert to the wrong channel, with no error. decisions.md entry 36.
       - name: Project alerts and platform alerts are told apart
         run: |
           python3 - <<'PY'
@@ -93,14 +93,14 @@ jobs:
           LOKI = pathlib.Path(
               'k8s/infra-manifest/monitoring/governance/loki-rules-project-exceptions.yaml').read_text()
 
-          # The one regex, from the live route (not a comment) that drops project alerts.
+          # The one regex, from the live route (not a comment) to the project channel.
           routes = yaml.safe_load(VALUES)['alertmanager']['config']['route']['routes']
-          am = [m.group(1) for r in routes if r.get('receiver') == 'null'
+          am = [m.group(1) for r in routes if r.get('receiver') == 'slack-projects'
                 and 'audience != "platform"' in r.get('matchers', [])
                 for x in r['matchers'] if (m := re.fullmatch(r'namespace =~ "([^"]+)"', x))]
           lk = re.findall(r'namespace=~"([^"]+)"', LOKI)
           if len(am) != 1:
-              sys.exit("kube-prometheus-stack-values.yaml: expected one route to \"null\" matching "
+              sys.exit("kube-prometheus-stack-values.yaml: expected one route to slack-projects matching "
                        f'namespace =~ ... and audience != "platform", found {am}')
           regex = am[0]
           if lk != [regex]:
@@ -118,7 +118,7 @@ jobs:
                           bad.append(f"{p}: namespace {name!r} does not match {regex!r}; "
                                      "its alerts would go to the platform channel")
 
-          rules = 0
+          rules = for_projects = 0
           for p in sorted(pathlib.Path('k8s/infra-manifest/monitoring/governance').glob('*.y*ml')):
               for doc in yaml.safe_load_all(p.read_text()):
                   if not doc or doc.get('kind') != 'PrometheusRule':
@@ -128,11 +128,18 @@ jobs:
                           if 'alert' not in r:
                               continue
                           rules += 1
-                          if (r.get('labels') or {}).get('audience') != 'platform':
-                              bad.append(f"{p}: {r['alert']} lacks labels.audience: platform; "
-                                         "in a project namespace it would reach only the project")
+                          audience = (r.get('labels') or {}).get('audience')
+                          for_projects += audience == 'project'
+                          if audience not in ('platform', 'project'):
+                              bad.append(f"{p}: {r['alert']} needs labels.audience: platform (infra "
+                                         "acts) or project (the project acts)")
+                          # These two split ArgoCD apps between infra and projects.
+                          op = {'ArgoCDAppNotSynced': '!~', 'ProjectAppNotSynced': '=~'}.get(r['alert'])
+                          if op and f'dest_namespace{op}"{regex}"' not in r['expr']:
+                              bad.append(f"{p}: {r['alert']} must select dest_namespace{op}\"{regex}\"")
 
-          print(f"regex {regex!r}: {checked} project namespace(s), {rules} infra rule(s)")
+          print(f"regex {regex!r}: {checked} project namespace(s), {rules} infra rule(s), "
+                f"{for_projects} of them for projects")
           if not checked or not rules:
               sys.exit("found nothing to check -- has a path moved?")
           if bad:

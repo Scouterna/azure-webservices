@@ -26,14 +26,15 @@ spec:
           for: 10m
           labels:
             severity: warning
-            audience: platform
+            # Usually clears itself, so it goes to the project. decisions.md entry 36.
+            audience: project
           annotations:
             summary: "Spot workloads in {{ $labels.namespace }} have had no node for 10m"
             description: >-
               {{ $value }} pod(s) that only run on the spot node are waiting, so
               this environment may be down or degraded. Usually no action is needed:
               if a new node gets stuck, the autoscaler gives up after 15 min and
-              tries again. If this still fires after an hour, check the pod events and the
-              autoscaler status: no spot capacity, pool at its maximum, or a pod too
-              big for the node. Runbook ("The spot pool"):
+              tries again. If this still fires after an hour, tell infra in #webservices: there
+              may be no spot capacity, the pool may be at its maximum, or a pod may be
+              too big for the node. Infra's runbook ("The spot pool"):
               https://github.com/Scouterna/azure-webservices/blob/main/docs/maintenance.md#aks-upgrades

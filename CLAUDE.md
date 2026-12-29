@@ -96,7 +96,8 @@ and every push to `main`:
 - **rule-counts** — rule counts written in prose in the docs match the
   platform-health alert rules
 - **alert-routing** — every project namespace matches the prefix Alertmanager
-  routes on, and every governance rule carries `audience: platform`
+  routes on, and every governance rule says whom it is for (`audience: platform`
+  or `project`)
 
 [`.github/workflows/commit-title.yml`](.github/workflows/commit-title.yml)
 checks that the PR title is a Conventional Commit (see *Commit titles* below),
