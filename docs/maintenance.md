@@ -277,6 +277,10 @@ one.
 
 ## Backup strategy (Velero)
 
+The overview of everything backed up, what survives losing the cluster, and how
+to restore is [backup.md](backup.md). This section is the reasoning behind the
+Velero half.
+
 Two schedules in `k8s/infra-manifest/velero/schedules/schedules.yaml`, writing to
 the `velero` container in the durable backup storage account (outside the
 cluster, so it survives a teardown):
@@ -352,18 +356,12 @@ velero backup describe <name>       # check Phase: Completed and the ns list
 Watch for `PartiallyFailed` on `weekly-full` — a few un-snapshottable cluster
 resources are expected there. On `daily-projects` it is not; investigate.
 
-> **Restores are documented in [onboarding.md](onboarding.md)** ("Restore a
-> namespace or PVC") and were **verified end-to-end on 2026-08-10** — real Azure
-> disk snapshot, PVC deleted and restored in place with byte-identical contents,
-> plus a restore into a second namespace. Two traps found in that test are
-> recorded there: an empty `kubectl get volumesnapshot` is normal (Velero keeps
-> only the durable Azure snapshot), and `--include-resources` silently breaks
-> CSI restores unless it also names `volumesnapshots,volumesnapshotcontents`.
->
-> **The nightlies exercise file copy only.** Every project PVC so far is
-> `files-shared`, so `daily-projects` tests the node-agent path (decisions.md
-> entry 30) and never a disk snapshot. Only `weekly-full` snapshots disks, the
-> infra ones. A green nightly says nothing about disk restores.
+> **Restores are documented in [backup.md](backup.md)**, with what has been tested and
+> what has not. In short: `files-shared` restores are proven on this cluster,
+> `disk-*` restores only on an earlier one, and losing the whole cluster never. Disk
+> snapshots live in the node resource group, which is deleted with the cluster, so
+> `disk-*` data probably does not survive that. Objects, `files-shared` copies and
+> Postgres backups are in blob storage and do.
 
 ## Upstream withdrawal
 

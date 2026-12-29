@@ -8,6 +8,7 @@
 | [argocd.md](argocd.md) | Lathund for driving ArgoCD with `kubectl` — no CLI, no GUI: read state, refresh, sync, and what each symptom means. |
 | [maintenance.md](maintenance.md) | Version pins, upgrade cadences, and how to keep the platform current. |
 | [maintenance-checklist.md](maintenance-checklist.md) | The step-by-step checklist for one maintenance cycle — copy it into a Task issue and tick it off. |
+| [backup.md](backup.md) | What is backed up and how, where it lives, what is **not** covered, what survives losing the cluster, and restore procedures for a namespace, a database, and a full rebuild. |
 | [postgres.md](postgres.md) | The shared PostgreSQL design: why one server, what isolation it gives, and when a project should get its own instance. |
 | [certificates.md](certificates.md) | How TLS is issued (HTTP-01 today), and the **proposal** to add DNS-01 per zone for wildcards — with the credential question that decides it. |
 | [decisions.md](decisions.md) | The choices that shape the cluster, why each was made, and what was rejected — read this before reopening a settled question. |

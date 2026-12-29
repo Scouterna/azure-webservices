@@ -28,6 +28,7 @@ Ordered by how often it saves a wasted change:
 | reopen a design question ("why not X?") | [docs/decisions.md](docs/decisions.md) — it records what was chosen *and what was rejected* |
 | change what ArgoCD applies | [docs/gitops.md](docs/gitops.md) |
 | onboard a project or grant access | [docs/onboarding.md](docs/onboarding.md) (the `/onboard-team` command is a summary, not a replacement) |
+| change what is backed up, or restore anything | [docs/backup.md](docs/backup.md) |
 | touch versions or upgrade anything | [docs/maintenance.md](docs/maintenance.md) |
 | reason about isolation, RBAC or PSA | [docs/security.md](docs/security.md), [docs/cluster-access.md](docs/cluster-access.md) |
 | debug a certificate | [docs/certificates.md](docs/certificates.md) |

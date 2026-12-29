@@ -223,5 +223,6 @@ The cluster and every common service have been built and validated end-to-end,
 including a full **teardown + rebuild from the docs** and a full **ArgoCD
 bring-up from Git**. Backups are in place — Velero to durable Azure Blob on two
 schedules, plus CloudNativePG's own base backups and WAL archiving (see
-[docs/maintenance.md](docs/maintenance.md)). What is still open is tracked under
+[docs/backup.md](docs/backup.md) for what is covered, what is not, and how to
+restore). What is still open is tracked under
 [Not yet implemented](docs/maintenance.md#not-yet-implemented).

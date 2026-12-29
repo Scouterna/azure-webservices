@@ -1318,7 +1318,7 @@ Mount it as usual. **It is backed up daily by file copy, but only while a pod
 mounts it.** Velero copies the files through the running pod's mount, so a PVC
 that no pod mounts at 02:00 is skipped without an error. The copy is not
 point-in-time: a file being written during the backup can be captured
-half-written. See the Velero note below and `decisions.md` entry 30.
+half-written. See [backup.md](backup.md) and `decisions.md` entry 30.
 
 **Why this one does not cost a disk.** `files-shared` is backed by
 `file.csi.azure.com` — an SMB share over the network, not a block device
@@ -1360,7 +1360,14 @@ needed.** Velero runs two schedules (`k8s/infra-manifest/velero/schedules/`):
 
 So a project asking "please back up my PVC" already has it: their namespace and
 its persistent volumes are captured daily. Backups go to the `velero` container
-in the durable backup storage account (external to the cluster).
+in the durable backup storage account (external to the cluster). The whole
+picture, including what is *not* covered, is in [backup.md](backup.md).
+
+**If you run your own database on a `disk-*` volume, also dump it nightly to a
+`files-shared` volume.** Disk snapshots protect against mistakes, but probably not
+against losing the whole cluster
+([why](backup.md#what-survives-losing-the-cluster)). Databases on the shared
+PostgreSQL do not need this.
 
 > **PVC data capture requires a `VolumeSnapshotClass`** labeled
 > `velero.io/csi-volumesnapshot-class: "true"` — provided by
@@ -1387,58 +1394,9 @@ in the durable backup storage account (external to the cluster).
 
 ### Restore a namespace or PVC
 
-> **Verified end-to-end on this cluster (2026-08-10):** backup with a real Azure
-> disk snapshot, PVC and pod deleted, restored in place, file contents
-> byte-identical (MD5 matched, including an 8 MB random blob); and restored into
-> a second namespace with the same checksums. The two gotchas below both came
-> out of that test.
-
-Restores need the Velero CLI (`velero` — install from the Velero releases) with
-`KUBECONFIG` pointing at the cluster.
-
-1. **Find the backup** to restore from:
-   ```bash
-   velero backup get                          # list backups
-   velero backup describe <backup-name>       # what it contains
-   ```
-2. **Restore a whole namespace** (recreates its objects + PVCs from snapshots):
-   ```bash
-   velero restore create --from-backup <backup-name> \
-     --include-namespaces <project>-prod
-   ```
-3. **Restore into a different namespace** (e.g. to inspect data without
-   clobbering the live one):
-   ```bash
-   velero restore create --from-backup <backup-name> \
-     --include-namespaces <project>-prod \
-     --namespace-mappings <project>-prod:<project>-restore
-   ```
-4. **Restore only specific resources** — **`--include-resources` silently breaks
-   CSI restores.** A filter that omits the snapshot objects produces a restore
-   that reports `Completed` while the PVC sits `Pending` **forever**: its
-   `dataSource` points at a `VolumeSnapshot` the filter excluded. The tell is
-   `CSI Snapshot Restores: <none included>` in `velero restore describe`.
-   Either omit the filter, or include the snapshot kinds explicitly:
-   ```bash
-   velero restore create --from-backup <backup-name> \
-     --include-namespaces <project>-prod \
-     --include-resources persistentvolumeclaims,persistentvolumes,volumesnapshots,volumesnapshotcontents
-   ```
-5. **A `files-shared` volume is refilled after its pod starts.** Velero
-   recreates the PVC empty and adds an init container (`restore-wait`) to the
-   restored pod. The init container blocks the app until the node-agent has
-   copied the files back. A pod stuck in `Init` during a restore is waiting
-   for that copy; `velero restore describe <restore-name> --details` shows its
-   progress under `Pod Volume Restores`.
-6. **Watch it**:
-   ```bash
-   velero restore describe <restore-name>
-   velero restore logs <restore-name>
-   ```
-
-> Velero does not overwrite existing resources by default — to restore over a
-> live namespace you typically delete the target objects first, or restore into
-> a mapped namespace and swap. Test the exact flow before relying on it.
+Restores are run by infra. Ask in Slack `#webservices` with the namespace, what was
+lost, and roughly when it was last good. The procedure, its traps, and what is
+not covered are in [backup.md](backup.md#a-a-namespace-or-a-volume-velero).
 
 ## Removing a project
 

@@ -302,18 +302,25 @@ az keyvault secret set --vault-name $KEY_VAULT_NAME --name backup-storage-accoun
 > `ContinuousArchiving` never goes `True` — a working database that is not being
 > backed up. **§11 verifies this** once there is a cluster to verify against.
 
-> **REBUILD ONLY — the `cnpg-shared` container must be EMPTY.** Barman refuses to
-> archive into a destination that already holds another server's backups, and the
-> storage account is durable, so a rebuild inherits the old cluster's blobs. The
-> symptom is identical to the missing-key case above: `Ready=True`, queries
-> served, `ContinuousArchiving=False`, nothing archived. Check, and clear the old
-> server's prefix if anything is there:
+> **REBUILD ONLY — give the new server a new `serverName`, and keep what is in
+> `cnpg-shared`.** The storage account is durable, so a rebuild inherits the old
+> cluster's database backups, and they are what you recover the databases from
+> ([backup.md](backup.md#c-rebuild-after-losing-the-cluster)). Barman refuses to
+> archive into a path that already holds another server's backups, so bump
+> `serverName` in `postgres/cluster.yaml` first
+> ([postgres.md](postgres.md#backups-and-restoring-from-them)). Reusing the old name
+> looks identical to the missing-key case above: `Ready=True`, queries served,
+> `ContinuousArchiving=False`, nothing archived.
+>
+> **Only if you have decided to throw the old databases away for good**, delete that
+> server's backups. Set the name yourself; it is the old `serverName`:
 > ```bash
+> OLD_SERVER=<old-serverName>
 > KEY=$(az storage account keys list -g $INFRA_RG -n $BACKUP_STORAGE_ACCOUNT --query '[0].value' -o tsv)
 > az storage blob list --account-name $BACKUP_STORAGE_ACCOUNT --account-key "$KEY" \
->   -c cnpg-shared --query 'length(@)'      # expect 0 on a fresh install
+>   -c cnpg-shared --prefix "${OLD_SERVER:?}/" --query 'length(@)'   # what would go
 > az storage blob delete-batch --account-name $BACKUP_STORAGE_ACCOUNT --account-key "$KEY" \
->   -s cnpg-shared --pattern 'shared/*'     # only if the above is non-zero
+>   -s cnpg-shared --pattern "${OLD_SERVER:?}/*"
 > ```
 > Use the **account key**, not `--auth-mode login`: listing blobs needs a Storage
 > Blob Data role that infra logins do not necessarily hold, and the failure looks

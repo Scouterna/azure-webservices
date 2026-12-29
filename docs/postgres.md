@@ -131,6 +131,10 @@ instance is usually the better answer.
 
 ## Backups, and restoring from them
 
+The whole-cluster view — Velero, what survives a teardown, and restoring a
+namespace or rebuilding — is in [backup.md](backup.md). This section is the
+Postgres half.
+
 Every database on the shared server is covered by one backup path: a **daily base
 backup** at 02:30 plus **continuous WAL archiving**, written by the Barman Cloud
 plugin to the `cnpg-shared` container of the durable backup storage account. That
@@ -161,18 +165,27 @@ they survive losing the cluster entirely.
 ### Verify the backups exist
 
 ```bash
-kubectl get backup -n postgres                    # CNPG's own Backup objects
-kubectl get cluster -n postgres shared \
-  -o jsonpath='{.status.lastSuccessfulBackup}{"\n"}'
+kubectl get backups.postgresql.cnpg.io -n postgres   # CNPG's own; plain `backup` may resolve to Velero's
+kubectl get objectstores.barmancloud.cnpg.io -n postgres shared-store \
+  -o jsonpath='{.status.serverRecoveryWindow}{"\n"}'
 ```
 
-`lastSuccessfulBackup` is the field that matters. A `Cluster` reporting healthy
-with an empty or stale value is backing up nothing.
+`lastSuccessfulBackupTime` in that output is the field that matters: it should be
+from last night. Do not use `lastSuccessfulBackup` on the `Cluster`. The Barman Cloud
+plugin does not fill it in, so it is empty even when backups work.
 
 ### Restore drill — do this once, on a test cluster
 
-A backup that has never been restored is a hypothesis. Run this end to end before
+A backup that has never been restored is a hypothesis, and there is no record of this
+drill having been run (as of 2026-12-29). Run this end to end before
 relying on it; it costs a few minutes and is the only thing that proves the path.
+
+> Pod names below say `shared-1`. The instance number goes up whenever the
+> server is re-created (it is `shared-<n>` today, not necessarily 1). Find the
+> primary with
+> `kubectl get pod -n postgres -l cnpg.io/cluster=shared,cnpg.io/instanceRole=primary`
+> and substitute it; likewise `shared-restore-1` is the first instance of the
+> recovery cluster.
 
 1. **Write a known row** into a project database:
    ```bash
@@ -199,7 +212,7 @@ relying on it; it costs a few minutes and is the only thing that proves the path
        name: barman-cloud.cloudnative-pg.io
    EOF
    kubectl wait --for=jsonpath='{.status.phase}'=completed \
-     backup/restore-drill -n postgres --timeout=10m
+     backups.postgresql.cnpg.io/restore-drill -n postgres --timeout=10m
    ```
 
 3. **Destroy something recoverable** — drop the table, so success is unambiguous:
@@ -252,7 +265,7 @@ relying on it; it costs a few minutes and is the only thing that proves the path
 6. **Clean up** so the drill leaves nothing behind:
    ```bash
    kubectl delete cluster -n postgres shared-restore
-   kubectl delete backup -n postgres restore-drill
+   kubectl delete backups.postgresql.cnpg.io -n postgres restore-drill
    ```
 
 **What a failure here would mean.** The most likely causes, in order: the
@@ -267,8 +280,8 @@ does not exist (it is created by `infra/backup-storage.bicep`, not by CNPG).
   recover from.
 - **Backup failure is only partly alerted.** `PostgresWALArchivingFailing` fires
   when WAL archiving breaks — the continuous half. A failing *base* backup has no
-  alert of its own; `lastSuccessfulBackup` going stale is the signal, and nothing
-  watches it yet.
+  alert of its own; `lastSuccessfulBackupTime` on the `ObjectStore` going stale is the
+  signal, and nothing watches it yet.
 - **No alert reaches anyone until Alertmanager has its Slack webhook**
   (`install.md` §5c). Until that secret exists, every alert above fires into a
   pod that cannot start.
