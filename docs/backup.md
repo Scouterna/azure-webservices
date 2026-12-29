@@ -11,7 +11,7 @@ are less proven than backups:**
 |---|---|
 | `files-shared` volumes | Yes, on this cluster, 2026-10-03: into a second namespace, checksums identical |
 | `disk-*` volumes | On an earlier cluster only, 2026-08-10: in place and into a second namespace, checksums identical |
-| The shared PostgreSQL | **No test on record.** The drill is in [postgres.md](postgres.md#restore-drill--do-this-once-on-a-test-cluster) |
+| The shared PostgreSQL | Yes, on this cluster, 2026-12-29: to a chosen second, into a second server, all databases intact ([postgres.md](postgres.md#restore-drill--do-this-once-on-a-test-cluster)) |
 | Everything, after losing the cluster | **Never.** See [What survives losing the cluster](#what-survives-losing-the-cluster) |
 
 ## At a glance
@@ -308,9 +308,9 @@ This recovers the **whole shared server** to a moment in time, into a **new**
 server: a failed in-place recovery loses the live database too.
 
 The full drill, including writing and finding a known row, is in
-[postgres.md](postgres.md#restore-drill--do-this-once-on-a-test-cluster). There is
-no record of it having been run, so expect to troubleshoot. In short, for a real
-incident:
+[postgres.md](postgres.md#restore-drill--do-this-once-on-a-test-cluster). When it was
+run on 2026-12-29 the recovered server was up in about four minutes. In short, for a
+real incident:
 
 1. **Pick the target time** just before the damage, in UTC. Anything inside the
    90-day window works; omit `recoveryTarget` to recover to the latest WAL.

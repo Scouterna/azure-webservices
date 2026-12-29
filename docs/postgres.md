@@ -176,9 +176,16 @@ plugin does not fill it in, so it is empty even when backups work.
 
 ### Restore drill — do this once, on a test cluster
 
-A backup that has never been restored is a hypothesis, and there is no record of this
-drill having been run (as of 2026-12-29). Run this end to end before
-relying on it; it costs a few minutes and is the only thing that proves the path.
+A backup that has never been restored is a hypothesis. This costs a few minutes and is
+the only thing that proves the path.
+
+**Last run: 2026-12-29, on the live cluster, passed.** A row written before the target
+time came back, a row written six seconds after it did not, and every database had the
+same number of tables and rows as the live server. The recovered server was ready in
+about four minutes. It ran on the spot node, to leave the live server's memory alone:
+put the affinity and toleration from
+[onboarding.md](onboarding.md#running-dev-or-staging-on-the-spot-node) under the
+`Cluster`'s `spec.affinity`.
 
 > Pod names below say `shared-1`. The instance number goes up whenever the
 > server is re-created (it is `shared-<n>` today, not necessarily 1). Find the
@@ -195,9 +202,15 @@ relying on it; it costs a few minutes and is the only thing that proves the path
       insert into restore_drill values (1, 'written before the drill');"
    ```
 
-2. **Take a backup on demand** rather than waiting for 02:30, and note the time:
+2. **Note the recovery target**, a few seconds after step 1. The time has no fractions,
+   so noting it at once can put the target *before* the row:
    ```bash
-   date -u +%Y-%m-%dT%H:%M:%SZ            # remember this — the recovery target
+   sleep 3; date -u +%Y-%m-%dT%H:%M:%SZ; sleep 3      # remember this
+   ```
+   Recovery starts from the last backup **before** the target, normally last night's,
+   and replays WAL from there. Only a new server with no backup yet needs one taken
+   first, before step 1:
+   ```bash
    kubectl apply -f - <<'EOF'
    apiVersion: postgresql.cnpg.io/v1
    kind: Backup
@@ -218,8 +231,10 @@ relying on it; it costs a few minutes and is the only thing that proves the path
 3. **Destroy something recoverable** — drop the table, so success is unambiguous:
    ```bash
    kubectl exec -n postgres shared-1 -c postgres -- \
-     psql -d <database> -c "drop table restore_drill;"
+     psql -d <database> -c "drop table restore_drill;" -c "select pg_switch_wal();"
    ```
+   `pg_switch_wal` archives the WAL now instead of within five minutes. Recovery to a
+   time fails if the archive does not reach past it.
 
 4. **Recover into a SECOND cluster.** Never recover in place during a drill: a
    failed in-place recovery costs you the live database as well. CNPG restores by
@@ -265,7 +280,7 @@ relying on it; it costs a few minutes and is the only thing that proves the path
 6. **Clean up** so the drill leaves nothing behind:
    ```bash
    kubectl delete cluster -n postgres shared-restore
-   kubectl delete backups.postgresql.cnpg.io -n postgres restore-drill
+   kubectl delete backups.postgresql.cnpg.io -n postgres restore-drill --ignore-not-found
    ```
 
 **What a failure here would mean.** The most likely causes, in order: the
