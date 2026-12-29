@@ -42,4 +42,7 @@ environments:
     sourcePath: k8s/dev
     automated: true
     selfHeal: false
-  # prod is added at go-live. A manual app that has never synced alerts as OutOfSync.
+  # Automated is safe here: the version is pinned in the repo, so prod only changes on a commit.
+  - name: prod
+    sourcePath: k8s/prod
+    automated: true
