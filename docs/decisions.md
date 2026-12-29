@@ -482,10 +482,10 @@ them once `countIPv6` was declared. If a future what-if shows one of them as a
 
 ## 11. Alerts go to Slack, and info-level is dropped
 
-**Current.** Alertmanager posts to `#webservices-alerts` via a Slack webhook. The
-webhook URL comes from Key Vault through an `ExternalSecret` and is read with
-`slack_api_url_file`, so it never appears in the values file or in the rendered
-config Secret.
+**Current.** Alertmanager posts to `#webservice-monitor-alerts` via a Slack webhook.
+The webhook URL comes from Key Vault through an `ExternalSecret` and is read from a
+file, so it never appears in the values file or in the rendered config Secret.
+Project alerts go to a channel of their own (entry 36).
 
 **Why there was nothing before.** The chart's default config routes every alert to
 a receiver named `"null"`. With 155 chart-shipped rules plus the governance ones,
@@ -555,7 +555,7 @@ nothing about this platform's own controls, all of which fail quietly:
 | `VeleroNoRecentBackup` | Worse — not failing, just not running |
 | `PostgresWALArchivingFailing` | The database serves queries perfectly while archiving nothing |
 | `PostgresDown` | The shared database has not come back, and nothing pages: ArgoCD stays Synced, and a short weekly restart is expected ([entry 16](#16-node-image-upgrades-stay-automatic-and-the-shared-postgres-has-no-pdb)) |
-| `ArgoCDAppNotSynced` | GitOps stopped converging, so every control in this repo quietly stops being enforced |
+| `ArgoCDAppNotSynced` | GitOps stopped converging, so every control in this repo quietly stops being enforced. A project's own app is `ProjectAppNotSynced`, which goes to the project ([entry 36](#36-a-project-routes-its-own-alerts-the-platform-channel-is-for-the-platform)) |
 
 **A rejected backup is not a failed backup.** Velero counts a `FailedValidation`
 in `velero_backup_validation_failure_total`, a *different* series from the
@@ -2563,32 +2563,46 @@ minute is negligible.
 ## 36. A project routes its own alerts; the platform channel is for the platform
 
 **Current.** Alertmanager sends an alert whose `namespace` matches
-`(proj|group|user)-.+` to the `"null"` receiver, unless it carries
-`audience: platform`. Every rule in `monitoring/governance/` carries that label,
-so infra's own alerts about a project namespace still reach
-`#webservices-alerts`. Everything else from a project namespace is the
-project's: the chart's pod, Deployment, Job, volume, quota and `TargetDown`
-alerts, and `ProjectExceptionsPersisting` (entry 35).
+`(proj|group|user)-.+` to `#webservices-project-alerts`, a channel all projects
+share and infra does not watch, unless it carries `audience: platform`. Every rule
+in `monitoring/governance/` says whom it is for. `platform` means infra acts, and
+the alert reaches `#webservice-monitor-alerts` even when it is about a project
+namespace. `project` means the project acts: `SpotWorkloadUnscheduled`, which
+usually clears itself, and `ProjectAppNotSynced`, usually caused by the project's
+own commit. Everything else from a project namespace is the project's too: the
+chart's pod, Deployment, Job, volume, quota and `TargetDown` alerts, and
+`ProjectExceptionsPersisting` (entry 35).
 
-A project chooses where its alerts go with an `AlertmanagerConfig` in each
+A project that wants its own destination adds an `AlertmanagerConfig` in each
 namespace it cares about, by hand or from its GitOps repo. The operator puts each
 one ahead of the root route's children with `continue: true` and adds a
 `namespace=<its own>` matcher (`alertmanagerConfigMatcherStrategy` `OnNamespace`,
 the default), so a project receives only its own alerts and the platform routes
-still run after it. The kind is allowed in the project AppProjects and
-`project-infra`, and to a namespace's `admin` through the aggregated ClusterRole
-in `cluster-infra/rbac/`. The **Alerts** dashboard shows one project
-namespace's firing and pending alerts, whether or not it has a receiver. The
+still run after it. Its alerts therefore go to the shared channel as well, until
+infra adds the namespace to the opt-out in that route. The kind is allowed in the
+project AppProjects and `project-infra`, and to a namespace's `admin` through the
+aggregated ClusterRole in `cluster-infra/rbac/`. The **Alerts** dashboard shows one
+project namespace's firing and pending alerts, whether or not it has a receiver. The
 `alert-routing` CI check asserts that every namespace under `k8s/projects/`
-matches the regex, that the Loki rule uses the same one, and that every
-governance rule has `audience: platform`.
+matches the regex, that the Loki rule and `ProjectAppNotSynced` use the same one,
+and that every governance rule has an `audience`.
+
+The global Slack webhook is the project channel's, and the platform receiver names
+its own. A project's Slack receiver without `apiURL` inherits the global one, so the
+mistake lands in the project channel instead of infra's.
 
 **Why.** On 2026-12-15 one crash-looping WSJ27 service put eight alerts into the
-platform channel, about a project the platform could do nothing for. One shared
-channel for all projects goes unread as projects are added, and the team that can
-fix an alert should be the one that gets it, in whatever it already reads:
+platform channel, about a project the platform could do nothing for. Infra acts on
+everything in that channel, so it must hold only what infra can act on. The team
+that can fix an alert should be the one that gets it, in whatever it already reads:
 Slack, Discord, Teams, email. The operator's `AlertmanagerConfig` is built for
 exactly this split, and the routing tree already accepted it.
+
+**A shared channel as the default.** For its first hours this entry sent project
+alerts nowhere until the project had a receiver, and no project had one. The shared
+channel closes that gap without any setup. It is a fallback: with many projects it
+will be too noisy to follow, and a project that depends on its alerts should set up
+its own.
 
 **By namespace name, not label.** Alerts carry the namespace's name, not its
 `scouterna.se/project` label. Copying namespace labels onto every alert means a
@@ -2597,7 +2611,11 @@ already the convention, and CI holds it.
 
 **Rejected:**
 
-- *One shared project channel.* Nobody reads it once there are ten projects.
+- *The shared channel as the only destination.* Nobody reads it once there are ten
+  projects.
+- *Leaving the shared channel automatically.* The operator forces `continue: true` on
+  a project's route, and Alertmanager cannot match on whether another route matched.
+  Forgetting the opt-out only duplicates messages.
 - *A route and receiver per project, kept by infra.* Every new channel or rotated
   webhook would be an infra change and a Key Vault entry.
 - *A copy of project alerts to the platform channel*, all or critical only. It
@@ -2609,14 +2627,12 @@ already the convention, and CI holds it.
 
 **Not solved.**
 
-- **A project with no `AlertmanagerConfig` is told nothing.** Its alerts are only
-  on the dashboard. Onboarding says so; nothing enforces it.
+- **Nobody is obliged to read the shared channel.** Onboarding tells projects to join
+  it; nothing enforces it.
 - **A broken `AlertmanagerConfig` is silent.** The operator leaves it out and
-  keeps the rest, so a typo means no alerts for that namespace. The project
-  checks its status (onboarding.md, Alerts).
-- **A Slack receiver without `apiURL` posts to the platform channel.** It inherits
-  the global `slack_api_url_file`, and the operator accepts it. Removing the global
-  is worse: the same mistake would then make the whole Alertmanager config invalid.
+  keeps the rest, so a typo means the project's own channel gets nothing, and after
+  the opt-out no channel does. The project checks its status first (onboarding.md,
+  Alerts).
 - **The webhook is whatever the project writes.** Alertmanager, in `monitoring`,
   will POST that namespace's alerts to any address, in-cluster ones included.
 - **A namespace outside the three prefixes counts as platform.** CI covers

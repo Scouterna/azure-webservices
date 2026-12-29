@@ -235,8 +235,9 @@ alertmanager:
     global:
       resolve_timeout: 5m
       # Read from the mounted Secret, so the URL never enters this file or the
-      # rendered config Secret.
-      slack_api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+      # rendered config Secret. The PROJECT channel's, on purpose: a project's Slack
+      # receiver without `apiURL` inherits it. decisions.md entry 36.
+      slack_api_url_file: /etc/alertmanager/secrets/alertmanager-slack/projects-webhook-url
     inhibit_rules:
       # Chart defaults: a louder alert silences the quieter ones for the same object.
       - source_matchers: [severity = critical]
@@ -264,13 +265,18 @@ alertmanager:
         # single-node cluster and would drown the rest on day one.
         - matchers: ['severity = "info"']
           receiver: "null"
-        # Project alerts are the project's: its own AlertmanagerConfig routes them
-        # (inserted above this, with continue). Infra's rules opt back in with
-        # audience: platform. decisions.md entry 36.
+        # Project alerts go to the shared project channel, and to the project's own
+        # AlertmanagerConfig if it has one (inserted above this, with continue).
+        # Infra's rules opt out with audience: platform. decisions.md entry 36.
         - matchers:
             - 'namespace =~ "(proj|group|user)-.+"'
             - 'audience != "platform"'
-          receiver: "null"
+          receiver: slack-projects
+          # Namespaces that asked to leave the shared channel. Drop them in a child
+          # route, never in the matcher above: that would send them to `slack`.
+          # routes:
+          #   - matchers: ['namespace =~ "proj-a-prod|proj-b-prod"']
+          #     receiver: "null"
         # Standing conditions, not incidents: severity is right, but hourly
         # nagging adds nothing whether it is a fresh install or a month-old
         # outage. Must precede the critical route to win. docs/decisions.md 11.
@@ -284,7 +290,8 @@ alertmanager:
       - name: "null"
       - name: slack
         slack_configs:
-          - channel: '#webservices-alerts'
+          - channel: '#webservice-monitor-alerts'
+            api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
             send_resolved: true
             # Default link is the in-cluster Alertmanager Service, which nothing
             # exposes; Grafana shows the same alerts behind SSO.
@@ -292,12 +299,19 @@ alertmanager:
             title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}'
             # `|-`, not `>-`: folding runs grouped alerts together in one paragraph.
             # A FIRING message also carries the group's resolved alerts, so mark them.
-            text: |-
+            text: &slackText |-
               {{ range .Alerts.Firing }}*{{ .Labels.severity }}* {{ .Annotations.summary }}
               {{ with .Annotations.description }}{{ . }}
               {{ end }}{{ end }}{{ if .Alerts.Resolved }}*Resolved, was:*
               {{ range .Alerts.Resolved }}• {{ .Annotations.summary }}{{ with .Annotations.description }} {{ . }}{{ end }}
               {{ end }}{{ end }}
+      - name: slack-projects
+        slack_configs:
+          - channel: '#webservices-project-alerts'
+            send_resolved: true
+            title_link: 'https://grafana.infra.ws.scouterna.net/d/alerts/alerts?var-namespace={{ .CommonLabels.namespace }}'
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.namespace }}: {{ .CommonLabels.alertname }}'
+            text: *slackText
   alertmanagerSpec:
     # Mounts at /etc/alertmanager/secrets/alertmanager-slack/ — the ExternalSecret
     # in external-secrets/alertmanager-secrets.yaml creates it.

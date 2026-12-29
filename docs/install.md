@@ -46,12 +46,15 @@ LOG_WORKSPACE=log-webservices     # audit workspace (must match auditWorkspaceNa
 # person, whose address stops being read when they move on. Override it in the
 # shell for an install where that mailbox is not ready yet.
 ALERT_EMAIL=info@scouterna.se
-SLACK_ALERT_CHANNEL='#webservices-alerts'   # must match the channel in kube-prometheus-stack-values.yaml
-# Alertmanager posts to that channel through an Incoming Webhook. Create a Slack
-# app with one scoped to $SLACK_ALERT_CHANNEL, then paste the URL here in your
-# shell. It is a bearer credential: anyone holding it can post to the channel, so
-# the real value never gets committed.
+# Both must match the channels in kube-prometheus-stack-values.yaml.
+SLACK_ALERT_CHANNEL='#webservice-monitor-alerts'            # platform alerts: infra acts on these
+SLACK_PROJECT_ALERT_CHANNEL='#webservices-project-alerts'   # project alerts, by default
+# Alertmanager posts through one Incoming Webhook per channel: the webhook decides
+# the channel, not the config. Create a Slack app with one scoped to each, then paste
+# the URLs here in your shell. They are bearer credentials: anyone holding one can
+# post to the channel, so the real values never get committed.
 SLACK_WEBHOOK_URL=<incoming-webhook-url-from-slack>
+SLACK_PROJECT_WEBHOOK_URL=<incoming-webhook-url-from-slack>
 
 # --- Identities (in $INFRA_RG; persist across rebuilds) ---
 ESO_IDENTITY=id-eso-webservices       # managed identity ESO authenticates as
@@ -435,16 +438,21 @@ az keyvault secret set --vault-name $KEY_VAULT_NAME --name grafana-github-client
 az keyvault secret set --vault-name $KEY_VAULT_NAME --name dex-github-client-secret   --value "$DEX_GITHUB_CLIENT_SECRET"
 az keyvault secret set --vault-name $KEY_VAULT_NAME --name dex-headlamp-client-secret --value "$DEX_HEADLAMP_CLIENT_SECRET"
 
-# Slack incoming webhook for Alertmanager (§0). Stored ONLY if it is a real
+# Slack incoming webhooks for Alertmanager (§0). Both are needed: one missing
+# keeps the whole alertmanager-slack Secret from syncing. Stored ONLY if it is a real
 # webhook: a placeholder here leaves Alertmanager running and delivering
 # nothing, which reads exactly like a quiet channel. Not `exit 1`, so pasting
 # this block into an interactive shell cannot close it.
-case "$SLACK_WEBHOOK_URL" in
-  https://hooks.slack.com/services/*)
-    az keyvault secret set --vault-name $KEY_VAULT_NAME --name alertmanager-slack-webhook-url   --value "$SLACK_WEBHOOK_URL" ;;
-  *)
-    echo "NOT STORED: SLACK_WEBHOOK_URL is not a real Slack webhook — see §0" ;;
-esac
+store_webhook() {   # <Key Vault secret name> <url>
+  case "$2" in
+    https://hooks.slack.com/services/*)
+      az keyvault secret set --vault-name $KEY_VAULT_NAME --name "$1" --value "$2" -o none && echo "stored $1" ;;
+    *)
+      echo "NOT STORED: $1 is not a real Slack webhook — see §0" ;;
+  esac
+}
+store_webhook alertmanager-slack-webhook-url          "$SLACK_WEBHOOK_URL"
+store_webhook alertmanager-slack-projects-webhook-url "$SLACK_PROJECT_WEBHOOK_URL"
 ```
 
 **Sealed Secrets sealing key (do this once; it must survive every rebuild).** The
@@ -1345,25 +1353,26 @@ fails silently at post time. Prove it end to end rather than inferring it:
 ```bash
 # 1. the webhook secret arrived and is mounted
 kubectl -n monitoring get externalsecret alertmanager-slack   # READY True
-kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- ls /etc/alertmanager/secrets/alertmanager-slack/          # expect: webhook-url
+kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- ls /etc/alertmanager/secrets/alertmanager-slack/          # expect: projects-webhook-url  webhook-url
 
 # 2a. Alertmanager resolved the receivers. Use /api/v2/receivers, NOT
 #     /api/v2/status: status embeds the config as one escaped YAML string, where
 #     the receiver reads `name: slack`, so a JSON-shaped pattern never matches
 #     however correct the config is.
-kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- wget -qO- localhost:9093/api/v2/receivers | grep -o '"name":"slack"'
+kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- wget -qO- localhost:9093/api/v2/receivers | grep -oE '"name":"slack(-projects)?"'   # both
 
 # 2b. ...and that receiver is wired to the MOUNTED webhook file. 2a only proves
 #     the name exists; a receiver with no slack_configs also answers to it.
 kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- wget -qO- localhost:9093/api/v2/status   | grep -o 'api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url'
 
-# 3. delivery works — fire a synthetic alert and watch for it in Slack
-kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- wget -qO- --post-data='[{"labels":{"alertname":"SlackPipelineTest","severity":"critical"}}]'      --header='Content-Type: application/json' localhost:9093/api/v2/alerts
+# 3. delivery works — fire a synthetic alert per channel and watch for them in Slack
+kubectl -n monitoring exec sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager   -- wget -qO- --post-data='[{"labels":{"alertname":"SlackPipelineTest","severity":"critical"}},{"labels":{"alertname":"SlackProjectPipelineTest","severity":"warning","namespace":"proj-pipeline-test"}}]'      --header='Content-Type: application/json' localhost:9093/api/v2/alerts
 ```
 
-**The pass criterion is a message appearing in `$SLACK_ALERT_CHANNEL`** — not the
-absence of an error from the commands above. A 4xx from Slack is logged and
-discarded, so check the container log if nothing arrives:
+**The pass criterion is `SlackPipelineTest` in `$SLACK_ALERT_CHANNEL` and
+`SlackProjectPipelineTest` in `$SLACK_PROJECT_ALERT_CHANNEL`** — not the absence of
+an error from the commands above. A 4xx from Slack is logged and discarded, so check
+the container log if nothing arrives:
 
 ```bash
 kubectl -n monitoring logs sts/alertmanager-kps-kube-prometheus-stack-alertmanager -c alertmanager | grep -i slack
@@ -1397,7 +1406,7 @@ An empty `result` array means the scrape is not working — check the ServiceMon
 selector still matches ArgoCD's `argocd-metrics` Service labels, which the upstream
 manifest owns and can change on an ArgoCD upgrade.
 
-Two of the twelve rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
+Two of the thirteen rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
 `VeleroBackupMetricsAbsent` fire when the metric they depend on has gone missing, so
 a broken scrape reports itself instead of looking like a healthy cluster.
 `PostgresDown` does the same for the Postgres metrics, because it treats a missing
