@@ -1364,7 +1364,10 @@ in the durable backup storage account (external to the cluster). The whole
 picture, including what is *not* covered, is in [backup.md](backup.md).
 
 **If you run your own database on a `disk-*` volume, also dump it nightly to a
-`files-shared` volume.** Disk snapshots protect against mistakes, but probably not
+`files-shared` volume of its own.** Never use a volume that a web server publishes, such
+as an uploads folder: anyone could download the whole database. Mount the dump volume in
+the database pod too, because only volumes mounted by a running pod are backed up. Disk
+snapshots protect against mistakes, but probably not
 against losing the whole cluster
 ([why](backup.md#what-survives-losing-the-cluster)). Databases on the shared
 PostgreSQL do not need this.

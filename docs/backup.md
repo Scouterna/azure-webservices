@@ -177,7 +177,11 @@ there: the MariaDB in `group-trollbackens-scoutkar`.
 
 **A project that runs its own database on a `disk-*` volume should also dump it**
 every night to a `files-shared` volume that a running pod mounts at 02:00. The dump
-is then copied to blob. The alternative for all disks at once is a `resourceGroup`
+is then copied to blob. **Give the dump its own volume, never one that a web server
+publishes**, such as an uploads folder: anyone could download the whole database. A
+CronJob's own pod has finished by 02:00, so mount the volume in the database pod too.
+
+The alternative for all disks at once is a `resourceGroup`
 in the `VolumeSnapshotClass`, so that snapshots land outside the node resource group.
 Test that before relying on it.
 
