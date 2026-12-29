@@ -87,9 +87,11 @@ something you committed never appears in the cluster, check the filename against
 that list first. Adding a new kind of infra manifest means extending the glob in
 `projectset.yaml`.
 
-`prune: false` here is deliberate: deleting a project's directory does **not**
-delete its live namespace and data. Retiring a project is a deliberate act, not a
-side effect of a commit.
+**Deleting or renaming a project's directory deletes its live namespaces and
+data.** `prune: false` only covers a single file removed while the Application
+remains. When the whole directory goes, the ApplicationSet deletes the
+Application, whose finalizer deletes everything it manages. Follow
+[onboarding.md](onboarding.md#removing-a-project) to remove a project.
 
 ### `gitops-appset.yaml` — a project's own workload
 
