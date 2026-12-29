@@ -29,6 +29,12 @@ fullnameOverride: sealed-secrets-controller
 # also updates the Key Vault secret. See docs/install.md.
 keyrenewperiod: "0"   # "0" (quoted!) disables automatic key rotation
 
+# The chart default lets every logged-in user and every pod reach the controller's
+# API. Projects seal with k8s/access/sealed-secrets.crt instead. decisions.md entry 34.
+rbac:
+  serviceProxier:
+    bind: false
+
 # Modest footprint for a shared, budget cluster.
 resources:
   requests:

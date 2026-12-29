@@ -103,7 +103,7 @@ Repeat for each component:
   | cert-manager | `kubectl get certificates -A`: all `Ready=True`; `kubectl get clusterissuers`: both `Ready` |
   | Traefik + Gateway API | an infra app and a project site answer over HTTPS; `kubectl get ingressroutes -A` unchanged |
   | External Secrets | `kubectl get externalsecrets -A`: all `SecretSynced` |
-  | Sealed Secrets | controller's cert fingerprint equals Key Vault's (install.md, "adopted the DURABLE key") |
+  | Sealed Secrets | controller's cert fingerprint equals Key Vault's and `k8s/access/sealed-secrets.crt`'s (install.md, "adopted the DURABLE key"); the controller is still closed (install.md §11) |
   | Dex | an SSO `kubectl` login works; if `401`, compare the token's `kid` first (maintenance.md) |
   | kube-prometheus-stack | Prometheus targets up, Alertmanager reaches Slack, Grafana dashboards have data |
   | Loki / Alloy | Grafana Explore shows logs from the last few minutes |

@@ -17,6 +17,21 @@ kubectl get pods -n <your-namespace>                  # prints a login URL the f
 Regenerate it when the cluster is rebuilt — the API server address and CA change.
 The command is in docs/install.md §8c.
 
+## The sealing certificate
+
+`sealed-secrets.crt` is the cluster's **public** Sealed Secrets certificate. Use it
+to encrypt a Secret so that it can be committed; only this cluster can decrypt it.
+Sealing needs neither a login nor a clone of this repo:
+
+```bash
+kubectl create secret generic <name> -n <namespace> --from-env-file=<file> --dry-run=client -o yaml \
+  | kubeseal --format yaml --cert \
+    https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt
+```
+
+The whole flow is in docs/onboarding.md, "Secrets". Unlike the kubeconfig, this file
+stays the same across a rebuild. Replace it only if the sealing key is replaced.
+
 ## Installing the plugin
 
 The `exec` block calls `kubectl oidc-login` — that is [int128/kubelogin][kubelogin],
