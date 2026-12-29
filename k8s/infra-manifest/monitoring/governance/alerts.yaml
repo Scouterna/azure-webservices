@@ -22,6 +22,7 @@ spec:
           for: 30m
           labels:
             severity: info
+            audience: platform
           annotations:
             summary: "Namespace {{ $labels.namespace }} requests a large share of cluster CPU"
             description: "{{ $labels.namespace }} has requested >40% of allocatable CPU for 30m. Consider whether it is starving other projects (reactive LimitRange available)."
@@ -33,6 +34,7 @@ spec:
           for: 30m
           labels:
             severity: info
+            audience: platform
           annotations:
             summary: "Namespace {{ $labels.namespace }} requests a large share of cluster memory"
             description: "{{ $labels.namespace }} has requested >40% of allocatable memory for 30m. Consider a reactive LimitRange if it is impacting other projects."
@@ -45,6 +47,7 @@ spec:
           for: 15m
           labels:
             severity: warning
+            audience: platform
           annotations:
             summary: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is >85% full"
             description: "Expand the PVC (StandardSSD supports online expansion; keep the new size on an exact tier) or clear data."

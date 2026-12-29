@@ -1,0 +1,174 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-alerts
+  namespace: monitoring
+  labels:
+    grafana_dashboard: '1'
+data:
+  alerts.json: |
+    {
+      "uid": "alerts",
+      "title": "Alerts",
+      "description": "Alerts firing or pending for one project namespace. Where they are delivered is up to the project: docs/onboarding.md, Alerts for your project.",
+      "tags": [
+        "alerts",
+        "webservices"
+      ],
+      "schemaVersion": 39,
+      "refresh": "1m",
+      "time": {
+        "from": "now-7d",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "namespace",
+            "label": "Namespace",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "query": {
+              "query": "label_values(kube_namespace_status_phase, namespace)",
+              "refId": "ns"
+            },
+            "regex": "/^((?:proj|group|user)-.+)$/",
+            "refresh": 1,
+            "sort": 1,
+            "includeAll": false,
+            "multi": false
+          }
+        ]
+      },
+      "panels": [
+        {
+          "title": "Metric alerts",
+          "type": "alertlist",
+          "description": "Rules Prometheus evaluates: pods, deployments, volumes, scrape targets.",
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
+          "options": {
+            "viewMode": "list",
+            "groupMode": "default",
+            "groupBy": [],
+            "maxItems": 50,
+            "sortOrder": 3,
+            "dashboardAlerts": false,
+            "alertName": "",
+            "showInstances": true,
+            "showInactiveAlerts": false,
+            "folder": null,
+            "datasource": "Prometheus",
+            "alertInstanceLabelFilter": "{namespace=\"$namespace\"}",
+            "stateFilter": {
+              "firing": true,
+              "pending": true,
+              "recovering": true,
+              "noData": false,
+              "normal": false,
+              "error": true
+            }
+          }
+        },
+        {
+          "title": "Log alerts",
+          "type": "alertlist",
+          "description": "Rules the Loki ruler evaluates, such as ProjectExceptionsPersisting.",
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 0
+          },
+          "options": {
+            "viewMode": "list",
+            "groupMode": "default",
+            "groupBy": [],
+            "maxItems": 50,
+            "sortOrder": 3,
+            "dashboardAlerts": false,
+            "alertName": "",
+            "showInstances": true,
+            "showInactiveAlerts": false,
+            "folder": null,
+            "datasource": "Loki",
+            "alertInstanceLabelFilter": "{namespace=\"$namespace\"}",
+            "stateFilter": {
+              "firing": true,
+              "pending": true,
+              "recovering": true,
+              "noData": false,
+              "normal": false,
+              "error": true
+            }
+          }
+        },
+        {
+          "title": "Metric alerts that fired in the time range",
+          "type": "state-timeline",
+          "description": "History of metric alerts only: log alerts are not recorded in Prometheus.",
+          "gridPos": {
+            "h": 9,
+            "w": 24,
+            "x": 0,
+            "y": 9
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "expr": "max by (alertname, severity) (ALERTS{namespace=\"$namespace\", alertstate=\"firing\"})",
+              "legendFormat": "{{alertname}} ({{severity}})"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "red"
+              },
+              "custom": {
+                "fillOpacity": 80,
+                "lineWidth": 0
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "firing"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.8,
+            "legend": {
+              "showLegend": false
+            },
+            "tooltip": {
+              "mode": "single"
+            }
+          }
+        }
+      ]
+    }
