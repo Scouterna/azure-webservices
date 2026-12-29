@@ -148,9 +148,6 @@ UI-made ones as scratch. Reasoning: [maintenance.md](maintenance.md#infra-volume
 - **Anything in a project's namespace that the project keeps outside the
   cluster** (external SaaS, a database it runs elsewhere).
 - **The Git repo itself.** GitHub is the copy. Everyone with a clone has one too.
-- **A failing Postgres base backup raises no alert.** `PostgresWALArchivingFailing`
-  covers the WAL half only. Check the recovery window yourself
-  ([below](#verify-the-backups-are-running)).
 - **Restores are manual.** Nothing tests them on a schedule, and a green backup says
   nothing about whether it can be restored.
 
@@ -188,8 +185,8 @@ Test that before relying on it.
 
 Backups fail quietly: a stalled schedule looks the same as a working one until the
 day you need it. Alerts exist (`VeleroBackupFailing`, `VeleroBackupValidationFailing`,
-`VeleroNoRecentBackup`, `VeleroBackupMetricsAbsent`, `PostgresWALArchivingFailing`
-in decisions.md entry 11) but check by hand after any change.
+`VeleroNoRecentBackup`, `VeleroBackupMetricsAbsent`, `PostgresWALArchivingFailing`,
+`PostgresNoRecentBaseBackup`, in decisions.md entry 11) but check by hand after any change.
 
 ```bash
 # Velero. Use the qualified CRD names: CloudNativePG also defines "backups".

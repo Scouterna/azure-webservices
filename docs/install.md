@@ -1390,13 +1390,15 @@ you get a resolved message too, which also confirms the return path).
 
 ### The platform-health rules have targets
 
-Five of the seven rules query metrics the committed dashboards already use, so they
-are known-good. Two are exceptions, for different reasons. `ArgoCDAppNotSynced` —
+Five of the eight rules query metrics the committed dashboards already use, so they
+are known-good. Three are exceptions, for different reasons. `ArgoCDAppNotSynced` —
 ArgoCD ships metrics Services but no ServiceMonitor, so this install adds one.
 `VeleroBackupValidationFailing` — `velero_backup_validation_failure_total` is on
 no committed dashboard; the Velero board carries only the *restore* equivalent,
 `velero_restore_validation_failed_total`. It was confirmed present in the live
-TSDB for both schedules instead. A rule with no target never fires and looks
+TSDB for both schedules instead. `PostgresNoRecentBaseBackup` — the dashboard uses
+CNPG's own backup metric, which is always 0 with the Barman plugin; the plugin's
+metric was confirmed live instead. A rule with no target never fires and looks
 identical to a healthy cluster:
 
 ```bash
@@ -1413,12 +1415,16 @@ An empty `result` array means the scrape is not working — check the ServiceMon
 selector still matches ArgoCD's `argocd-metrics` Service labels, which the upstream
 manifest owns and can change on an ArgoCD upgrade.
 
-Two of the thirteen rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
+Two of the fourteen rules exist to catch exactly that: `ArgoCDMetricsAbsent` and
 `VeleroBackupMetricsAbsent` fire when the metric they depend on has gone missing, so
 a broken scrape reports itself instead of looking like a healthy cluster.
 `PostgresDown` does the same for the Postgres metrics, because it treats a missing
 series as down, and `LokiRulerNotDelivering` for the log-based alerts
 ([decisions.md entry 35](decisions.md#35-project-exceptions-alert-from-logs-when-they-persist)).
+
+**`PostgresNoRecentBaseBackup` fires on a new install** until the first base backup,
+at 02:30. That is correct. Either wait for the night, or take one now with the `Backup`
+in [postgres.md](postgres.md#restore-drill--do-this-once-on-a-test-cluster).
 
 **`VeleroBackupMetricsAbsent` will not warn you during the install.** It is
 `absent()` with `for: 48h`, so it sits `pending` from the first evaluation and only
