@@ -454,7 +454,7 @@ kubectl create secret generic repo-$P -n argocd \
     --from-literal=type=git --from-literal=url=$REPO --from-literal=project=$P \
     --from-file=sshPrivateKey=./deploy-key --dry-run=client -o yaml \
   | kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml \
-  | kubeseal --controller-namespace sealed-secrets --format yaml \
+  | kubeseal --cert k8s/access/sealed-secrets.crt --format yaml \
   > k8s/projects/$P/infra/sealedsecret-argocd-repo.yaml
 shred -u ./deploy-key
 rg -e 'secret-type' k8s/projects/$P/infra/sealedsecret-argocd-repo.yaml  # label survived sealing
@@ -752,26 +752,36 @@ need it — they use Sealed Secrets.
 Use this when you want the secret **in Git** (so ArgoCD applies it declaratively
 and it survives a rebuild) but you do **not** want to file an infra ticket for
 each value. The cluster runs the **Sealed Secrets** controller: you encrypt a
-`Secret` with the `kubeseal` CLI against the controller's public key, commit the
+`Secret` with the `kubeseal` CLI and the cluster's public certificate, commit the
 resulting `SealedSecret` (which only the in-cluster controller can decrypt), and
 the controller turns it back into a native `Secret` in your namespace. Safe to
 commit even to the public repo; fully self-service per secret.
 
 ```bash
 # One-time: install kubeseal (the client) — https://github.com/bitnami-labs/sealed-secrets/releases
-# Fetch the controller's PUBLIC key (safe to cache / share):
-kubeseal --controller-namespace sealed-secrets --fetch-cert > pub-cert.pem
+# The cluster's PUBLIC certificate. Sealing needs no cluster access:
+CERT=https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt
 
 # Author a normal Secret WITHOUT applying it, then seal it. The output MUST be
 # named sealedsecret-*.yaml and land in the project's infra/ directory:
 kubectl create secret generic app-api-keys -n proj-scoutid \
   --from-literal=stripe=sk_live_xxx --dry-run=client -o yaml \
-  | kubeseal --cert pub-cert.pem --format yaml \
+  | kubeseal --cert "$CERT" --format yaml \
   > k8s/projects/proj-scoutid/infra/sealedsecret-app-api-keys.yaml
 
 # Commit it. ArgoCD applies it; the controller decrypts it into the real Secret
 # `app-api-keys` in namespace proj-scoutid.
 ```
+
+> **Always pass `--cert`.** Without it `kubeseal` asks the controller for the
+> certificate, and only infra may reach the controller
+> ([decisions.md entry 34](decisions.md#34-the-sealing-certificate-is-published-and-only-infra-reaches-the-controller)).
+> For the same reason `--fetch-cert`, `--validate` and `--re-encrypt` do not work
+> for projects.
+>
+> You may keep a copy of the certificate in your own repo. It is stable across
+> rebuilds. If it is ever replaced, infra tells you: something sealed with the old
+> one keeps working only while the controller still holds the old key.
 
 > **The filename and location are load-bearing.** The `project-infra`
 > ApplicationSet syncs only `k8s/projects/<project>/infra/` and only files
@@ -858,9 +868,9 @@ infra secrets. See
    > for that reason; `--force` is the deliberate way to rotate, and it changes the
    > live role password for every environment listed.
 
-   > **Sealing needs the controller's certificate**, fetched from the cluster by
-   > default. `--cert <file>` seals with no cluster access at all: the sealing key
-   > is durable, so the certificate is stable across rebuilds.
+   > **Sealing needs no cluster access.** The script uses the committed
+   > certificate, `k8s/access/sealed-secrets.crt`. For any other cluster, such as a
+   > test install, pass that cluster's own with `--cert <file>`.
 
 2. **Check and commit.** The sealed values are opaque, so check the names — they
    are what a mistake shows up in:
@@ -969,9 +979,7 @@ key `DEX_CLIENT_SECRET`.
    PROJECT=proj-scoutid ENV=staging
    CLIENT=scoutid-keycloak-staging       # the id from step 1
    NS="$PROJECT-$ENV"                    # "$PROJECT" for a single-namespace project
-   CERT=$(mktemp)
-   kubeseal --controller-namespace sealed-secrets \
-     --controller-name sealed-secrets-controller --fetch-cert > "$CERT"
+   CERT=k8s/access/sealed-secrets.crt
    SECRET=$(openssl rand -hex 32)
    seal() {  # <secret name> <namespace> <key> <output file>
      kubectl create secret generic "$1" -n "$2" --from-literal="$3=$SECRET" \
@@ -981,7 +989,7 @@ key `DEX_CLIENT_SECRET`.
      "k8s/infra-manifest/dex/sealedsecret-$CLIENT.yaml"
    seal dex-client "$NS" DEX_CLIENT_SECRET \
      "k8s/projects/$PROJECT/infra/sealedsecret-dex-client-$ENV.yaml"
-   unset SECRET; rm "$CERT"
+   unset SECRET
    ```
 
    Both file names are load-bearing. The Dex Application reads every manifest in

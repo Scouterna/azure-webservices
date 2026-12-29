@@ -1,8 +1,8 @@
 # Namespace isolation
 
 Why the cluster stops a project namespace from reaching the node, the shared
-Key Vault, the telemetry store and the monitoring stack, and what the five
-controls that do it deliberately do *not* cover.
+Key Vault, the telemetry store, the monitoring stack and the Sealed Secrets
+controller, and what the six controls that do it deliberately do *not* cover.
 
 ## The problem these controls address
 
@@ -16,7 +16,8 @@ to all of it.
 Three paths led out of a namespace: two to the node (§1, §2, which close each
 other's gap and neither of which is sufficient alone), and one straight to the
 vault (§3) that neither of the first two touches. Two more controls (§4, §5)
-close the shared services that hold every namespace's logs and metrics.
+close the shared services that hold every namespace's logs and metrics, and the
+last (§6) closes the controller that holds the key to every sealed secret.
 
 ## 1. Egress to IMDS is denied
 
@@ -228,6 +229,32 @@ changes on the source side should not silently break a path.
 
 **Verifying.** Synced does not mean enforced: [install.md](install.md) §11
 ("Monitoring is closed").
+
+## 6. Only infra and Prometheus reach the Sealed Secrets controller
+
+`k8s/infra-manifest/sealed-secrets/networkpolicy.yaml` and `values.yaml`
+
+The controller holds the private key that decrypts every `SealedSecret` in Git,
+and its HTTP API works on sealed data without asking who is calling. Projects need
+none of it: they seal with the published certificate, `k8s/access/sealed-secrets.crt`.
+
+**Two paths, two controls.** Closing one leaves the other open.
+
+| Path | Closed by |
+|---|---|
+| the API server's service proxy, which `kubeseal` uses | `rbac.serviceProxier.bind: false`. The chart's default RoleBinding admits `system:authenticated`: every developer and every pod's token |
+| the pod network, straight to the Service | the NetworkPolicy |
+
+**What the policy admits.** `kube-system` on `8080`, because on AKS the API
+server's proxy arrives through `konnectivity-agent`, and `monitoring` on `8081`
+for the scrape. Namespaces rather than pod labels, for the reason in §4. Kubelet
+probes and `kubectl port-forward` are unaffected (§5).
+
+**Who still has the proxy path.** Cluster-admins: the `Webservices Infra` team and
+the static admin certificate. `kubeseal --fetch-cert`, `--validate` and
+`--re-encrypt` work for them only. Rationale: [decisions.md](decisions.md) entry 34.
+
+**Verifying.** [install.md](install.md) §11 ("Sealed Secrets controller is closed").
 
 ## Known limits
 

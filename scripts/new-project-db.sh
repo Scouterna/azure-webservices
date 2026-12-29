@@ -20,15 +20,16 @@
 #   scripts/new-project-db.sh --single proj-wsj27
 #
 # Options:
-#   --cert FILE   seal against a certificate file instead of the live cluster
-#                 (the sealing key is durable, so the cert is stable)
+#   --cert FILE   seal with another certificate than k8s/access/sealed-secrets.crt.
+#                 Needed for any other cluster: a Secret sealed with the wrong
+#                 certificate never decrypts
 #   --force       overwrite existing files — this ROTATES the passwords
 #   --single      the project has ONE namespace named <project>, with no -env
 #                 suffix (docs/onboarding.md §A2, "one namespace only"). Database,
 #                 role and namespace all drop the suffix. Pass NO environments.
 set -euo pipefail
 
-CERT=""
+CERT="k8s/access/sealed-secrets.crt"   # relative to the repo root
 FORCE=0
 SINGLE=0
 ARGS=()
@@ -97,21 +98,11 @@ if (( ! FORCE )); then
   done
 fi
 
-SEAL=(kubeseal --format yaml --scope strict)
-FETCH=(kubeseal --fetch-cert)
-if [[ -n "$CERT" ]]; then
-  SEAL+=(--cert "$CERT")
-  FETCH=(cat "$CERT")
-else
-  for a in --controller-namespace sealed-secrets --controller-name sealed-secrets-controller; do
-    SEAL+=("$a"); FETCH+=("$a")
-  done
-fi
+SEAL=(kubeseal --format yaml --scope strict --cert "$CERT")
 
 # Fail early and clearly rather than writing half a file.
-if ! "${FETCH[@]}" >/dev/null 2>&1; then
-  echo "cannot reach the sealed-secrets controller (or read --cert)." >&2
-  echo "check KUBECONFIG, or pass --cert with the durable certificate." >&2
+if ! openssl x509 -in "$CERT" -noout 2>/dev/null; then
+  echo "cannot read a certificate from: $CERT" >&2
   exit 1
 fi
 

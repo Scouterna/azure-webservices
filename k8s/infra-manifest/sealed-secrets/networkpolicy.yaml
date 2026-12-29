@@ -1,0 +1,31 @@
+# Only the API server's proxy (kubeseal, infra only) and the Prometheus scrape may
+# reach the controller. docs/security.md §6.
+# Verify enforcement, not sync: install.md §11 ("Sealed Secrets controller is closed").
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sealed-secrets-controller-ingress
+  namespace: sealed-secrets
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: sealed-secrets
+      app.kubernetes.io/instance: sealed-secrets
+  policyTypes:
+    - Ingress
+  ingress:
+    # On AKS the API server's proxy arrives via konnectivity-agent.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8081
