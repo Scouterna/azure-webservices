@@ -20,6 +20,9 @@ metadata:
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
+  # Removing gitops.yaml or an environment in it leaves the workload running.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   generators:
     # Matrix = outer x inner. The git `files` generator reads each gitops.yaml
     # and exposes its keys; the list generator then fans out over the

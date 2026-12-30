@@ -35,9 +35,8 @@ and the role and database `k8s/infra-manifest/postgres/databases/proj-dj26.yaml`
 - **dj26-infra may deploy workload kinds only** (its AppProject's whitelist). A
   RoleBinding, ServiceAccount, plain Secret, ExternalSecret or database for DJ26
   is an infra request, delivered as a file in `infra/` here.
-- **Removing one file in `infra/` deletes nothing**, because prune is off.
-  **Removing this whole directory deletes the live namespace and its data**, and
-  removing `gitops.yaml` deletes the deployed workload (docs/onboarding.md,
+- **Removing a file, or this whole directory, deletes nothing in the cluster.** A
+  live namespace and its data are only ever deleted by hand (docs/onboarding.md,
   "Removing a project").
 
 How any of this is done — access, databases, deploy keys — is in

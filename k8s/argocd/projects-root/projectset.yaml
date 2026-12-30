@@ -21,6 +21,9 @@ metadata:
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
+  # Removing a project's dir deletes its Application, not its namespaces and data.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   generators:
     - git:
         repoURL: https://github.com/Scouterna/azure-webservices.git
@@ -50,9 +53,8 @@ spec:
         server: https://kubernetes.default.svc
       syncPolicy:
         automated:
-          # prune off: removing ONE file deletes nothing. Removing the whole dir
-          # still deletes the namespace and its data, via the Application's
-          # finalizer: docs/onboarding.md "Removing a project".
+          # prune off: removing one file deletes nothing either. Namespaces are
+          # deleted by hand: docs/onboarding.md "Removing a project".
           selfHeal: true
           prune: false
         syncOptions:
